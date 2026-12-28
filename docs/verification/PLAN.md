@@ -152,7 +152,7 @@ MEM-6 and MEM-7 show why context matters: a module can be unfair alone and still
 | CORE-2 | `LDR` and `STR` make one correct request per active thread. Other instructions make none | Safety | Hold |
 | CORE-3 | Inactive threads never access memory | Safety | Hold |
 | CORE-4 | At the first instruction, R13, R14 and R15 hold the block ID, block size and thread ID | Safety | Hold |
-| CORE-5 | If memory answers, every instruction eventually completes | Liveness | Hold, unless B5 is real |
+| CORE-5 | If memory answers, every instruction eventually completes | Liveness | Hold, now that B5 is fixed |
 | CORE-6 | With fewer than 4 active threads, the core still moves to the next instruction | Safety | Hold, now that B2 is fixed |
 
 CORE-1 is the key step. Once one instruction is correct, induction extends the result to whole programs.
@@ -193,7 +193,7 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 | B2 | `src/scheduler.sv:104` | **Fixed** by using thread 0. On the original code, `matadd` hung with 1, 2, 3, 5, 6 and 7 threads, and worked with 4 and 8. After the fix, all of 1 to 8 give correct results in simulation (`make test_thread_counts`). The original problem: the next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | SCH-4, CORE-6, SYS-2 |
 | B3 | `src/gpu.sv:115` | The program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
 | B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
-| B5 | `src/scheduler.sv:79` | `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so it could stick at 1. Tools may differ. `sv2v`, which this project uses, sets it to 0 every time, so the bug cannot appear there. Still open for tools that read the SystemVerilog directly | SCH-3 |
+| B5 | `src/scheduler.sv:79` | **Fixed.** With the original code, Verilator and Icarus Verilog leave the core stuck in `WAIT` after the first memory access when they read the file directly. The project's own tests use `sv2v`, which hides the bug. The original problem: `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so after one wait it stays 1 | SCH-3 |
 | B6 | `src/alu.sv:53` | **Fixed.** Confirmed in run 3, fix proved in run 4. `DIV` by zero is undefined in Verilog, but D3 now requires 255. This is a new requirement, not a mistake by the original author | ALU-1 |
 
 **When a property fails:**

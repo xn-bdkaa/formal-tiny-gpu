@@ -76,7 +76,10 @@ module scheduler #(
                 end
                 WAIT: begin
                     // Wait for all LSUs to finish their request before continuing
-                    reg any_lsu_waiting = 1'b0;
+                    // Clear this on every clock edge. An initial value in the declaration would be
+                    // applied only once, and the core would stay in WAIT forever after the first wait.
+                    reg any_lsu_waiting;
+                    any_lsu_waiting = 1'b0;
                     for (int i = 0; i < THREADS_PER_BLOCK; i++) begin
                         // Make sure no lsu_state = REQUESTING or WAITING
                         if (lsu_state[i] == 2'b01 || lsu_state[i] == 2'b10) begin
