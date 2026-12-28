@@ -316,7 +316,7 @@ We answered "Confirmed as stated", after reading the Lean code of properties 5, 
 - **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
 - **Code:** as run 3, but with `src/alu.sv` from the commit "Return 255 for division by zero in the ALU"
 - **Plan items:** ALU-1, and all other step 1 properties again
-- **Status:** running
+- **Status:** complete. All 15 properties proved
 
 **Purpose.** Prove that the fix for B6 works and breaks nothing else. We check all properties again, not just the refuted one, because the earlier proofs are about the old `alu.sv`.
 
@@ -347,4 +347,16 @@ Keep the earlier results on record as results for the old code. If anything is r
 
 ### Result
 
-Pending.
+**All 15 properties are proved, as predicted.** `DIV` by zero now always returns 255, and the other 14 properties still hold on the new code.
+
+| Property | Run 3, before the fix | Run 4, after the fix |
+|---|---|---|
+| `DIV` by zero returns 255 | **Refuted** | Proved |
+| The other 13 properties from run 3 | Proved | Proved |
+| `CMP` sets the right flag | Proved in run 2 | Proved |
+
+**What we checked ourselves:** the Lean statements have the same logic as in the earlier runs, with only names changed. The three source files are identical to the ones in this repository.
+
+**Vacuity.** Aristotle proved that a real run of the design meets the assumptions, including one that divides by zero.
+
+**This completes step 1 of the plan.** The limits are the same as before: the scheduler, fetcher, LSUs and register file appear only as assumptions about the inputs.

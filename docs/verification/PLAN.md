@@ -7,7 +7,7 @@ The project has two goals:
 1. **Verify a real design**, including finding and fixing its bugs.
 2. **Teach the method.** A reader who knows some Verilog but no formal verification should be able to follow each step.
 
-**Status:** step 1 is done, except for the proof of the division by zero fix (B6, run 4). Bug B1 was confirmed, fixed and the fix proved (see [aristotle-log.md](aristotle-log.md)). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
+**Status:** step 1 is done. In step 2, the scheduler is done. Bug B1 was confirmed, fixed and the fix proved (see [aristotle-log.md](aristotle-log.md)). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
 
 ## 1. Background: testing and proving
 
@@ -162,7 +162,7 @@ These are small, need few assumptions, and are the best place to start reading.
 
 | ID | Module | Property | Expect |
 |---|---|---|---|
-| ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | **Proved** (run 3), except `DIV` by zero, which is **refuted**: B6 |
+| ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | `DIV` by zero refuted on the original code: B6 (run 3). All **proved** after the fix (run 4) |
 | ALU-2 | `alu` | `CMP` sets exactly one of N, Z, P, in the ISA's bit order (D1) | Failed on the original code: B1. **Proved** after the fix (run 2) |
 | ALU-3 | `alu` | The output changes only in `EXECUTE` or on reset | **Proved** (run 3) |
 | PC-1 | `pc` | Next PC is the immediate if a branch matches NZP, otherwise PC + 1 (D6, D7) | **Proved** (run 3) |
@@ -191,7 +191,7 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 | B3 | `src/gpu.sv:115` | The program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
 | B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
 | B5 | `src/scheduler.sv:79` | `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so it could stick at 1. Tools may differ. `sv2v`, which this project uses, sets it to 0 every time, so the bug cannot appear there. Still open for tools that read the SystemVerilog directly | SCH-3 |
-| B6 | `src/alu.sv:53` | **Fixed**, proof running (run 4). Confirmed in run 3. `DIV` by zero is undefined in Verilog, but D3 now requires 255. This is a new requirement, not a mistake by the original author | ALU-1 |
+| B6 | `src/alu.sv:53` | **Fixed.** Confirmed in run 3, fix proved in run 4. `DIV` by zero is undefined in Verilog, but D3 now requires 255. This is a new requirement, not a mistake by the original author | ALU-1 |
 
 **When a property fails:**
 
