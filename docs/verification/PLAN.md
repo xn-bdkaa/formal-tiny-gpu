@@ -1,0 +1,221 @@
+# tiny-gpu verification plan
+
+This plan lists what we want to prove about tiny-gpu, starting with the whole GPU and working down to single modules. We use [Aristotle](https://docs.harmonic.fun/hardware/verilog.md), which states properties of the Verilog and either proves them or finds a counterexample.
+
+The project has two goals:
+
+1. **Verify a real design**, including finding and fixing its bugs.
+2. **Teach the method.** A reader who knows some Verilog but no formal verification should be able to follow each step.
+
+**Status:** planning. Nothing has been proved yet. The "Expect" columns are predictions from reading the code.
+
+## 1. Background: testing and proving
+
+The existing `matadd` test runs one kernel on one pair of matrices. A proof about the same kernel covers every pair: 16 input bytes, or 2^128 cases.
+
+Four ideas are used throughout:
+
+| Term | Meaning | Example |
+|---|---|---|
+| **Safety** | Something bad never happens | Two channels never serve the same request |
+| **Liveness** | Something good eventually happens | A launched kernel eventually finishes |
+| **Assumption** | What we require from the outside world | Memory eventually answers |
+| **Cover** | A situation that can really occur | `done` can go high |
+
+Covers matter because a proof can be true for an empty reason. If our assumptions accidentally rule out every execution, every safety property passes. A cover shows that the interesting case is still possible.
+
+## 2. What is the specification?
+
+The specification is the README, including the ISA table and diagrams. **The Verilog is never the specification.** If we derived properties from the code, we would only prove that the code does what it does.
+
+When sources disagree, the higher one wins:
+
+1. ISA table (`docs/images/isa.png`)
+2. README text
+3. Architecture diagrams
+4. Example kernels in the README
+5. Comments in the Verilog, as hints about intent only
+
+### Decisions where the README is silent or ambiguous
+
+These are proposals until marked as agreed.
+
+| ID | Question | Proposed decision | Agreed |
+|---|---|---|---|
+| D1 | Is `CMP` signed or unsigned? The ISA says only `sign(Rs - Rt)` | Unsigned: N if `Rs < Rt`, Z if equal, P if `Rs > Rt` | |
+| D2 | What happens on arithmetic overflow? | Results wrap modulo 256 | |
+| D3 | What does `DIV` by zero return? | Any value, and execution continues | |
+| D4 | What do undefined opcodes (`1010` to `1110`) do? | Same as `NOP` | |
+| D5 | What does writing to R13, R14 or R15 do? | Nothing, since they are read-only | |
+| D6 | What does `BRnzp` do before any `CMP`? | It is not taken | |
+| D7 | What follows PC 255? | PC 0 | |
+| D8 | What is `%blockDim` in a partly filled block? | The configured block size, not the number of active threads | |
+| D9 | What if `thread_count` is 0? | `done` goes high and no instruction runs | |
+| D10 | In what order do different threads' memory accesses happen? | Within a block, each instruction finishes for all threads before the next starts. No other order is promised | |
+| D11 | How is a second kernel launched? | Reset first. `done` stays high until then | |
+| D12 | How long must reset be held? | At least 3 clock edges (see B4) | |
+
+### Out of scope
+
+- **Cache:** described in the README as work in progress, and not present in the Verilog.
+- **Branch divergence:** the README says all threads are assumed to converge, so we assume it too (A6).
+- **Physical behaviour:** timing, power and the `gds/` layouts.
+
+## 3. Assumptions
+
+Each property will list the assumptions it uses. Fewer assumptions make a stronger result.
+
+| ID | Assumption |
+|---|---|
+| A1 | Reset is held as in D12, then stays low |
+| A2 | `thread_count` is written before `start`, then does not change |
+| A3 | `start` stays high until `done` |
+| A4 | Memory raises `ready` only in answer to `valid`. Reads return the last value written, and program memory does not change |
+| A5 | Memory eventually answers every request (liveness only) |
+| A6 | All active threads in a block compute the same next PC |
+| A7 | The program reaches `RET` when run on the reference model (liveness only) |
+| A8 | Threads do not race: if one writes an address, no other thread touches it, unless D10 fixes the order |
+
+**Configuration.** Aristotle's results hold for fixed parameter values. We use the defaults: 2 cores, 4 threads per block, 4 data channels, 1 program channel. Other configurations need separate runs.
+
+**Two-state model.** In Aristotle's model every bit is 0 or 1. Unconnected inputs and registers that have not been reset can hold either value. This exposes bugs that simulation can hide.
+
+## 4. Level 0: the whole GPU
+
+The main goal is that **the GPU does what the ISA says**. We state this with a *reference model*: a simple interpreter that runs the ISA one instruction at a time, with no caches, handshakes or clock cycles.
+
+| ID | Property | Kind | Assumes | Source | Expect |
+|---|---|---|---|---|---|
+| SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | Fail: B1, B3 |
+| SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | Fail: B2, B3 |
+| SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | Hold |
+| SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Hold |
+| SYS-5 | SYS-4 still holds when reset lasts one clock edge, as in the tests | Safety | A2-A4 | Simulation | Fail: B4 |
+| SYS-6 | `done` can go high after a kernel that loads, branches and stores | Cover | A1-A8 | | Reachable |
+
+### Example kernels
+
+These use a fixed program with arbitrary data. They are easier than SYS-1 and extend the existing tests directly.
+
+| ID | Property | Assumes | Expect |
+|---|---|---|---|
+| KRN-1 | `matadd` finishes with `C[i] = A[i] + B[i]` (mod 256) for **all** A and B | A1-A5 | Hold once B3 is fixed |
+| KRN-2 | `matmul` finishes with `C = A × B` (mod 256) for **all** A and B | A1-A5 | Hold once B3 is fixed, but only because two errors cancel (B1) |
+
+## 5. Level 1: subsystems
+
+SYS-1 is too large to prove in one step, so we split it along the README's architecture:
+
+```
+                    SYS: the GPU matches the ISA
+                   /             |              \
+        DSP: every block    CORE: a block     MEM: every request
+        runs exactly once   matches the ISA   gets its own answer
+                                 |
+              scheduler, fetcher, decoder, registers, ALU, LSU, PC
+```
+
+This is **assume-guarantee** reasoning. The core assumes that memory requests are answered correctly, and the MEM properties prove that the controller does so. Each assumption about a neighbour has to be proved about that neighbour.
+
+### 5.1 Dispatcher (`dispatch.sv`)
+
+| ID | Property | Kind | Expect |
+|---|---|---|---|
+| DSP-1 | Block IDs 0 to `ceil(thread_count / 4) - 1` are each issued exactly once, and no others | Safety | Hold |
+| DSP-2 | Every block gets 4 threads, except the last, which gets the remainder. The total is `thread_count` | Safety | Hold |
+| DSP-3 | A core gets a new block only after finishing its last one and being reset | Safety | Hold |
+| DSP-4 | `done` rises only when all issued blocks have finished, and then stays high | Safety | Hold |
+| DSP-5 | If every core eventually finishes its block, `done` eventually rises | Liveness | Hold |
+
+### 5.2 Memory path (`controller.sv` and the registers in `gpu.sv`)
+
+| ID | Property | Kind | Expect |
+|---|---|---|---|
+| MEM-1 | Two channels never serve the same consumer at once | Safety | Hold |
+| MEM-2 | Each answer goes to the consumer that asked, with the data for its address | Safety | Hold |
+| MEM-3 | Each request causes exactly one memory transaction: none lost, none repeated | Safety | Hold |
+| MEM-4 | An LSU or fetcher never mistakes an old `ready` for the answer to a new request | Safety | Hold |
+| MEM-5 | The program memory controller never starts a write | Safety | Fail: B3 |
+| MEM-6 | Every request is eventually served, for any well-behaved consumers | Liveness | Fail: low-numbered consumers have priority and can starve the rest |
+| MEM-7 | Every request is eventually served inside the real GPU, where threads wait for each other | Liveness | Hold once B3 is fixed |
+
+MEM-6 and MEM-7 show why context matters: a module can be unfair alone and still be safe where it is used.
+
+### 5.3 Core (`core.sv`)
+
+| ID | Property | Kind | Expect |
+|---|---|---|---|
+| CORE-1 | One pass from `FETCH` to `UPDATE` changes each active thread's registers, NZP and PC exactly as the ISA says | Safety | Fail: B1, B2 |
+| CORE-2 | `LDR` and `STR` make one correct request per active thread. Other instructions make none | Safety | Hold |
+| CORE-3 | Inactive threads never access memory | Safety | Hold |
+| CORE-4 | At the first instruction, R13, R14 and R15 hold the block ID, block size and thread ID | Safety | Hold |
+| CORE-5 | If memory answers, every instruction eventually completes | Liveness | Hold, unless B5 is real |
+| CORE-6 | With fewer than 4 active threads, the core still moves to the next instruction | Safety | Fail: B2 |
+
+CORE-1 is the key step. Once one instruction is correct, induction extends the result to whole programs.
+
+## 6. Level 2: modules
+
+These are small, need few assumptions, and are the best place to start reading.
+
+| ID | Module | Property | Expect |
+|---|---|---|---|
+| ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | Hold |
+| ALU-2 | `alu` | `CMP` sets exactly one of N, Z, P, in the ISA's bit order (D1) | Fail: B1 |
+| ALU-3 | `alu` | The output changes only in `EXECUTE` or on reset | Hold |
+| PC-1 | `pc` | Next PC is the immediate if a branch matches NZP, otherwise PC + 1 (D6, D7) | Hold |
+| PC-2 | `pc` | NZP changes only on `CMP` or reset | Hold |
+| BR-1 | `alu` + `pc` + `decoder` | After `CMP Rs, Rt`, a `BRn` is taken exactly when `Rs < Rt`. Same for `BRz` and `BRp` | Fail: B1 |
+| DEC-1 | `decoder` | Each opcode gives exactly the control signals its ISA row needs (D4) | Hold |
+| DEC-2 | `decoder` | Register, immediate and `nzp` fields match the ISA encoding | Hold |
+| REG-1 | `registers` | An instruction changes only `Rd`, and never R13 to R15 (D5) | Hold |
+| REG-2 | `registers` | A read returns the last value written | Hold |
+| LSU-1 | `lsu` | Once `valid` rises, it and the address and data stay stable until `ready` | Hold |
+| LSU-2 | `lsu` | Each `LDR` or `STR` makes one request, and `LDR` returns the data received | Hold |
+| FET-1 | `fetcher` | The fetched instruction is the one stored at the current PC | Hold |
+| SCH-1 | `scheduler` | Stages run in the README's order, with no skips | Hold |
+| SCH-2 | `scheduler` | It never leaves `WAIT` while an LSU is busy | Hold |
+| SCH-3 | `scheduler` | It leaves `WAIT` once all LSUs are finished | Hold, unless B5 is real |
+| DCR-1 | `dcr` | `thread_count` is the last value written, or 0 after reset | Hold |
+
+## 7. Suspected bugs
+
+Found by reading the code. Each needs a counterexample or a simulation before we call it a bug.
+
+| ID | Location | Suspicion | Shown by |
+|---|---|---|---|
+| B1 | `src/alu.sv:39` | The subtraction is unsigned, so "less than" is never true and "greater than" means "not equal". The bit order is also reversed from the ISA. `matmul` passes because the errors cancel | ALU-2, BR-1 |
+| B2 | `src/scheduler.sv:104` | The next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | CORE-6, SYS-2 |
+| B3 | `src/gpu.sv:115` | The program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
+| B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-5 |
+| B5 | `src/scheduler.sv:79` | `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so it could stick at 1. Tools may differ | SCH-3 |
+
+**When a property fails:**
+
+1. Save the counterexample against the original code.
+2. Decide whether the design, the property or an assumption is wrong.
+3. If it is the design, fix it in its own commit.
+4. Prove the same, unchanged property on the fixed code.
+
+## 8. Order of work
+
+The plan reads from the top down, but we prove from the bottom up. Small proofs are cheaper, and the larger ones build on them.
+
+| Step | Work | What it teaches |
+|---|---|---|
+| 1 | ALU, PC, decoder and BR-1 | Stating a property, reading a counterexample, fixing a bug |
+| 2 | Registers, LSU, fetcher, scheduler, DCR | State machines, handshakes, first liveness property |
+| 3 | Core | Combining modules, reference model, induction |
+| 4 | Dispatcher and memory path | Counting, concurrency, fairness |
+| 5 | KRN-1 and KRN-2 | From one test to all inputs |
+| 6 | SYS-1 to SYS-6 | Assume-guarantee and whole-system results |
+
+SYS-1 is the hardest item and may not be fully proved. If so, CORE, DSP, MEM and the two kernel proofs still stand as results, and we will say clearly what is missing.
+
+### For each step we publish
+
+- The properties in plain English, with their assumptions and final status: proved, refuted or unresolved.
+- The link to the Aristotle run.
+- For each failure, a waveform or testbench if available, with a short explanation of the bug.
+- A short note on what the step teaches.
+- What the result does **not** cover.
