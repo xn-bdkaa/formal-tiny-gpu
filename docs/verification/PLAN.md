@@ -112,8 +112,10 @@ These use a fixed program with arbitrary data. They are easier than SYS-1 and ex
 
 | ID | Property | Assumes | Expect |
 |---|---|---|---|
-| KRN-1 | `matadd` finishes with `C[i] = A[i] + B[i]` (mod 256) for **all** A and B | A1-A5 | **Proved** with SymbiYosys on the whole GPU, with the memory timing of the tests (one clock edge) |
-| KRN-2 | `matmul` finishes with `C = A × B` (mod 256) for **all** A and B | A1-A5 | Hold once B3 and B4 are fixed, but only because two errors cancel (B1) |
+| KRN-1 | `matadd` finishes with `C[i] = A[i] + B[i]` (mod 256) for **all** A and B | A1-A5 | **Proved** for any memory timing: the program on the ISA model, and the core against that model (CORE-1). Also proved directly on the whole GPU with the memory timing of the tests |
+| KRN-2 | `matmul` finishes with `C = A × B` (mod 256) for **all** A and B | A1-A5 | **Proved** for any memory timing: the program on the ISA model, and the core against that model (CORE-1) |
+
+For both kernels we also proved the assumptions that other proofs make about programs: all threads of a block take the same branches (A6), and threads do not race (A8). See `formal/kernels_isa`.
 
 ## 5. Level 1: subsystems
 

@@ -1,0 +1,22 @@
+# Run with: make formal_kernels_isa
+
+[tasks]
+matadd
+matmul
+
+[options]
+mode bmc
+matadd: depth 20
+matmul: depth 55
+
+[engines]
+smtbmc yices
+
+[script]
+matadd: read -formal -DMATADD kernels_isa_props.sv
+matmul: read -formal -DMATMUL kernels_isa_props.sv
+prep -flatten -top kernels_isa_props
+
+[files]
+formal/kernels_isa/kernels_isa_props.sv
+formal/kernels/programs.vh

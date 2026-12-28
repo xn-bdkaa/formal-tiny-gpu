@@ -18,7 +18,8 @@ Tests check some inputs. A proof checks all of them. This project uses proofs to
 | Dispatcher | Every block runs exactly once, with the right number of threads. `done` rises only when all blocks have finished | SymbiYosys |
 | Memory controllers | Every request is carried out exactly once, and the answer goes to the thread that asked | SymbiYosys |
 | Core | Every thread behaves exactly like a small reference model of the ISA, for any program | SymbiYosys |
-| Whole GPU | Memory answers never get mixed up. When `done` rises, all writes are finished. `matadd` is correct for all possible matrices | SymbiYosys |
+| Whole GPU | Memory answers never get mixed up. When `done` rises, all writes are finished | SymbiYosys |
+| Example kernels | `matadd` and `matmul` give the right result for all possible matrices | SymbiYosys |
 
 **Bugs found and fixed:**
 
