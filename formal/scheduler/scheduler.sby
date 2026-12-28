@@ -1,0 +1,23 @@
+# Run with: make formal_scheduler
+
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+prove: depth 5
+cover: mode cover
+cover: depth 30
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal scheduler.v
+read -formal scheduler_props.sv
+prep -top scheduler_props
+
+[files]
+build/formal/scheduler.v
+formal/scheduler/scheduler_props.sv

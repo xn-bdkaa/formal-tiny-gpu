@@ -7,7 +7,7 @@ The project has two goals:
 1. **Verify a real design**, including finding and fixing its bugs.
 2. **Teach the method.** A reader who knows some Verilog but no formal verification should be able to follow each step.
 
-**Status:** step 1 is under way. Bug B1 was confirmed, fixed and the fix proved (see [aristotle-log.md](aristotle-log.md)). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
+**Status:** step 1 is done, except for the proof of the division by zero fix (B6, run 4). Bug B1 was confirmed, fixed and the fix proved (see [aristotle-log.md](aristotle-log.md)). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
 
 ## 1. Background: testing and proving
 
@@ -162,22 +162,22 @@ These are small, need few assumptions, and are the best place to start reading.
 
 | ID | Module | Property | Expect |
 |---|---|---|---|
-| ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | Fail: B6, for `DIV` by zero only |
+| ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | **Proved** (run 3), except `DIV` by zero, which is **refuted**: B6 |
 | ALU-2 | `alu` | `CMP` sets exactly one of N, Z, P, in the ISA's bit order (D1) | Failed on the original code: B1. **Proved** after the fix (run 2) |
-| ALU-3 | `alu` | The output changes only in `EXECUTE` or on reset | Hold |
-| PC-1 | `pc` | Next PC is the immediate if a branch matches NZP, otherwise PC + 1 (D6, D7) | Hold |
-| PC-2 | `pc` | NZP changes only on `CMP` or reset | Hold |
+| ALU-3 | `alu` | The output changes only in `EXECUTE` or on reset | **Proved** (run 3) |
+| PC-1 | `pc` | Next PC is the immediate if a branch matches NZP, otherwise PC + 1 (D6, D7) | **Proved** (run 3) |
+| PC-2 | `pc` | NZP changes only on `CMP` or reset | **Proved** (run 3) |
 | BR-1 | `alu` + `pc` + `decoder` | After `CMP Rs, Rt`, a `BRn` is taken exactly when `Rs < Rt`. Same for `BRz` and `BRp` | `BRn` and `BRp` refuted on the original code: B1 (run 1). All three **proved** after the fix (run 2) |
-| DEC-1 | `decoder` | Each opcode gives exactly the control signals its ISA row needs (D4) | Hold |
-| DEC-2 | `decoder` | Register, immediate and `nzp` fields match the ISA encoding | Hold |
+| DEC-1 | `decoder` | Each opcode gives exactly the control signals its ISA row needs (D4) | **Proved** (run 3) |
+| DEC-2 | `decoder` | Register, immediate and `nzp` fields match the ISA encoding | **Proved** (run 3) |
 | REG-1 | `registers` | An instruction changes only `Rd`, and never R13 to R15 (D5) | Hold |
 | REG-2 | `registers` | A read returns the last value written | Hold |
 | LSU-1 | `lsu` | Once `valid` rises, it and the address and data stay stable until `ready` | Hold |
 | LSU-2 | `lsu` | Each `LDR` or `STR` makes one request, and `LDR` returns the data received | Hold |
 | FET-1 | `fetcher` | The fetched instruction is the one stored at the current PC | Hold |
-| SCH-1 | `scheduler` | Stages run in the README's order, with no skips | Hold |
-| SCH-2 | `scheduler` | It never leaves `WAIT` while an LSU is busy | Hold |
-| SCH-3 | `scheduler` | It leaves `WAIT` once all LSUs are finished | Hold, unless B5 is real |
+| SCH-1 | `scheduler` | Stages run in the README's order, with no skips | **Proved** with SymbiYosys |
+| SCH-2 | `scheduler` | It never leaves `WAIT` while an LSU is busy | **Proved** with SymbiYosys |
+| SCH-3 | `scheduler` | It leaves `WAIT` once all LSUs are finished | **Proved** with SymbiYosys, in a stronger form: it leaves at the first clock edge where all LSUs are finished |
 | DCR-1 | `dcr` | `thread_count` is the last value written, or 0 after reset | Hold |
 
 ## 7. Suspected bugs
@@ -190,8 +190,8 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 | B2 | `src/scheduler.sv:104` | The next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | CORE-6, SYS-2 |
 | B3 | `src/gpu.sv:115` | The program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
 | B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
-| B5 | `src/scheduler.sv:79` | `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so it could stick at 1. Tools may differ | SCH-3 |
-| B6 | `src/alu.sv:53` | `DIV` by zero is undefined in Verilog, but D3 now requires 255. This is a new requirement, not a mistake by the original author | ALU-1 |
+| B5 | `src/scheduler.sv:79` | `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so it could stick at 1. Tools may differ. `sv2v`, which this project uses, sets it to 0 every time, so the bug cannot appear there. Still open for tools that read the SystemVerilog directly | SCH-3 |
+| B6 | `src/alu.sv:53` | **Fixed**, proof running (run 4). Confirmed in run 3. `DIV` by zero is undefined in Verilog, but D3 now requires 255. This is a new requirement, not a mistake by the original author | ALU-1 |
 
 **When a property fails:**
 
@@ -201,6 +201,8 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 4. Prove the same, unchanged property on the fixed code.
 
 ## 8. Order of work
+
+We use two tools. Aristotle proves properties written in English. [SymbiYosys](https://symbiyosys.readthedocs.io/), a free model checker, checks properties written in SystemVerilog on our own machine. See `formal/` and run `make formal_scheduler`.
 
 The plan reads from the top down, but we prove from the bottom up. Small proofs are cheaper, and the larger ones build on them.
 
