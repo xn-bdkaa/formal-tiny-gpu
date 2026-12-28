@@ -208,3 +208,73 @@ The proofs cover every pair of 8-bit values, and any number of `FETCH` and `WAIT
 The original code passes both tests although it has two bugs, because they cancel out in the `matmul` loop. With only one of them fixed, the loop stops after one pass and each result misses its second product.
 
 **Lesson:** "refuted, fix, proved" is only convincing if the property stays the same. The new property also shows how to strengthen a weak one: "exactly one flag" was true even for the broken code, while "the right flag" would not have been.
+
+## Run 3: the rest of the ALU, PC and decoder
+
+- **Started:** 2026-12-28, in the same project as runs 1 and 2
+- **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
+- **Code:** `src/alu.sv`, `src/pc.sv` and `src/decoder.sv` as in run 2, with the `CMP` fix
+- **Plan items:** ALU-1, ALU-3, PC-1, PC-2, DEC-1, DEC-2
+- **Status:** running
+
+**Purpose.** Finish step 1 of the plan. Property 7 also closes two gaps left by run 2: instructions between a `CMP` and its branch, and branches that test several flags at once.
+
+**Predictions, made before the run:** 13 properties are proved and only number 5 is refuted. The code does not return 255 for division by zero yet (B6). We check the unfixed code first, so that we see the property fail before we fix it.
+
+**A weaker source.** The README does not define the codes in property 13. They come from `registers.sv`, so that property checks that two modules agree with each other, not that they match the ISA.
+
+### Prompt
+
+```text
+Continue verifying alu, pc and decoder (src/alu.sv, src/pc.sv, src/decoder.sv), using the same wiring-only top, default parameters and single free clock. The RTL is unchanged since the last run. Do not modify src/*.sv and do not create fixed copies. We will make any fix ourselves.
+
+The specification is the ISA and our decisions, not the Verilog. If they disagree, report a refuted property; do not weaken it to match the RTL.
+
+ISA encodings, opcode in bits [15:12]:
+0000 NOP, 0001 BRnzp, 0010 CMP, 0011 ADD, 0100 SUB, 0101 MUL, 0110 DIV, 0111 LDR, 1000 STR, 1001 CONST, 1111 RET.
+Rd is bits [11:8], Rs is [7:4], Rt is [3:0], the immediate is [7:0], and the branch condition n, z, p is bits 11, 10, 9.
+
+Decisions that apply:
+- D1: CMP is unsigned.
+- D2: arithmetic wraps modulo 256.
+- D3: DIV by zero returns 255.
+- D4: opcodes 1010 to 1110 act as NOP.
+- D6: BRnzp before any CMP is not taken.
+- D7: PC 255 is followed by 0.
+
+"Instruction sequence" below means the setting of the earlier branch properties: each instruction runs FETCH (1 or more cycles), DECODE, REQUEST, WAIT (1 or more), EXECUTE, UPDATE; reset was high at an earlier rising edge and low since; enable is high; rs and rt are stable from an instruction's first WAIT edge to its UPDATE edge; current_pc is stable from its first FETCH edge to its UPDATE edge.
+
+ALU, decoder + alu, for one instruction in an instruction sequence. alu_out right after its EXECUTE edge equals:
+1. ADD: (Rs + Rt) mod 256.
+2. SUB: (Rs - Rt) mod 256.
+3. MUL: (Rs * Rt) mod 256.
+4. DIV with Rt not 0: the unsigned quotient, rounded down.
+5. DIV with Rt = 0: 255.
+
+ALU, any time, with no assumed sequence:
+6. alu_out changes only at a rising edge where reset = 1, or where enable = 1 and core_state = EXECUTE.
+
+PC and branches:
+7. In an instruction sequence: a CMP, then zero or more other instructions, then a BRnzp with any of the 8 condition values. The instructions in between may have any opcode except CMP and RET, and any operands. The branch is taken if and only if (n and Rs < Rt) or (z and Rs = Rt) or (p and Rs > Rt), where Rs and Rt are the values the CMP compared. Taken means next_pc is the immediate; otherwise it is current_pc + 1 modulo 256. This does not need the assumption that the immediate differs from current_pc + 1.
+8. In an instruction sequence with no CMP since reset, a BRnzp with any condition is not taken: next_pc is current_pc + 1 modulo 256.
+9. In an instruction sequence, for every opcode except BRnzp and RET, next_pc after the EXECUTE edge is current_pc + 1 modulo 256.
+10. Any time, with no assumed sequence: the nzp register in pc changes only at a rising edge where reset = 1, or where enable = 1, core_state = UPDATE and decoded_nzp_write_enable = 1.
+
+Decoder, right after a rising edge with core_state = DECODE and reset = 0, for every 16-bit instruction:
+11. The register addresses, immediate and decoded_nzp equal the instruction fields listed above.
+12. Each enable is 1 for exactly these opcodes and 0 for all others:
+   - decoded_reg_write_enable: ADD, SUB, MUL, DIV, LDR, CONST
+   - decoded_mem_read_enable: LDR
+   - decoded_mem_write_enable: STR
+   - decoded_nzp_write_enable: CMP
+   - decoded_pc_mux: BRnzp
+   - decoded_ret: RET
+13. decoded_reg_input_mux selects the ALU (00) for ADD, SUB, MUL and DIV, memory (01) for LDR, and the immediate (10) for CONST. These three codes are the ones the register file uses; it is not included here.
+14. Any time: the decoder's outputs change only at a rising edge where reset = 1 or core_state = DECODE.
+
+Keep each numbered item as a separate, clearly named property. For each refuted one, give a concrete counterexample, with a testbench and VCD waveform if possible. State any assumption you add, and say if any property holds only vacuously.
+```
+
+### Result
+
+Pending.
