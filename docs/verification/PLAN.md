@@ -7,7 +7,7 @@ The project has two goals:
 1. **Verify a real design**, including finding and fixing its bugs.
 2. **Teach the method.** A reader who knows some Verilog but no formal verification should be able to follow each step.
 
-**Status:** planning. Nothing has been proved yet. The "Expect" columns are predictions from reading the code.
+**Status:** step 1 is under way. The first run confirmed bug B1 (see [aristotle-log.md](aristotle-log.md)). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
 
 ## 1. Background: testing and proving
 
@@ -38,22 +38,22 @@ When sources disagree, the higher one wins:
 
 ### Decisions where the README is silent or ambiguous
 
-These are proposals until marked as agreed.
+All of these were agreed on 2026-12-28. They are part of the specification from here on.
 
-| ID | Question | Proposed decision | Agreed |
+| ID | Question | Decision | Reason |
 |---|---|---|---|
-| D1 | Is `CMP` signed or unsigned? The ISA says only `sign(Rs - Rt)` | Unsigned: N if `Rs < Rt`, Z if equal, P if `Rs > Rt` | |
-| D2 | What happens on arithmetic overflow? | Results wrap modulo 256 | |
-| D3 | What does `DIV` by zero return? | Any value, and execution continues | |
-| D4 | What do undefined opcodes (`1010` to `1110`) do? | Same as `NOP` | |
-| D5 | What does writing to R13, R14 or R15 do? | Nothing, since they are read-only | |
-| D6 | What does `BRnzp` do before any `CMP`? | It is not taken | |
-| D7 | What follows PC 255? | PC 0 | |
-| D8 | What is `%blockDim` in a partly filled block? | The configured block size, not the number of active threads | |
-| D9 | What if `thread_count` is 0? | `done` goes high and no instruction runs | |
-| D10 | In what order do different threads' memory accesses happen? | Within a block, each instruction finishes for all threads before the next starts. No other order is promised | |
-| D11 | How is a second kernel launched? | Reset first. `done` stays high until then | |
-| D12 | How long must reset be held? | At least 3 clock edges (see B4) | |
+| D1 | Is `CMP` signed or unsigned? The ISA says only `sign(Rs - Rt)` | Unsigned: N if `Rs < Rt`, Z if equal, P if `Rs > Rt` | The README says memory stores values below 256. Matches addresses, loop counters and `DIV` |
+| D2 | What happens on arithmetic overflow? | Results wrap modulo 256 | Registers are 8 bits |
+| D3 | What does `DIV` by zero return? | Always 255, and execution continues | A defined result keeps programs predictable. RISC-V also returns all ones. The Verilog does not do this yet (B6) |
+| D4 | What do undefined opcodes (`1010` to `1110`) do? | Same as `NOP` | Predictable |
+| D5 | What does writing to R13, R14 or R15 do? | Nothing | The README calls them read-only |
+| D6 | What does `BRnzp` do before any `CMP`? | It is not taken | There is no comparison result to match |
+| D7 | What follows PC 255? | PC 0 | The PC is 8 bits |
+| D8 | What is `%blockDim` in a partly filled block? | The configured block size, not the number of active threads | Kernels compute `blockIdx * blockDim + threadIdx`, so a smaller value would give wrong indices |
+| D9 | What if `thread_count` is 0? | `done` goes high and no instruction runs | There are no blocks to wait for |
+| D10 | In what order do different threads' memory accesses happen? | Within a block, each instruction finishes for all threads before the next starts. No other order is promised | The README says threads run "in-sync" |
+| D11 | How is a second kernel launched? | Reset first. `done` stays high until then | The README describes a single launch |
+| D12 | How long must reset be held? | One clock edge is enough | The existing tests hold it for one. If the hardware needs more, that is a bug (B4) |
 
 ### Out of scope
 
@@ -86,11 +86,11 @@ The main goal is that **the GPU does what the ISA says**. We state this with a *
 
 | ID | Property | Kind | Assumes | Source | Expect |
 |---|---|---|---|---|---|
-| SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | Fail: B1, B3 |
-| SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | Fail: B2, B3 |
-| SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | Hold |
-| SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Hold |
-| SYS-5 | SYS-4 still holds when reset lasts one clock edge, as in the tests | Safety | A2-A4 | Simulation | Fail: B4 |
+| SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | Fail: B1, B3, B4, B6 |
+| SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | Fail: B2, B3, B4 |
+| SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | Fail: B4 |
+| SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Fail: B4 |
+| SYS-5 | SYS-4 holds on the original code if reset lasts at least 3 edges. This pins the cause of B4 on reset length | Safety | A1-A4, longer reset | | Hold |
 | SYS-6 | `done` can go high after a kernel that loads, branches and stores | Cover | A1-A8 | | Reachable |
 
 ### Example kernels
@@ -99,8 +99,8 @@ These use a fixed program with arbitrary data. They are easier than SYS-1 and ex
 
 | ID | Property | Assumes | Expect |
 |---|---|---|---|
-| KRN-1 | `matadd` finishes with `C[i] = A[i] + B[i]` (mod 256) for **all** A and B | A1-A5 | Hold once B3 is fixed |
-| KRN-2 | `matmul` finishes with `C = A × B` (mod 256) for **all** A and B | A1-A5 | Hold once B3 is fixed, but only because two errors cancel (B1) |
+| KRN-1 | `matadd` finishes with `C[i] = A[i] + B[i]` (mod 256) for **all** A and B | A1-A5 | Hold once B3 and B4 are fixed |
+| KRN-2 | `matmul` finishes with `C = A × B` (mod 256) for **all** A and B | A1-A5 | Hold once B3 and B4 are fixed, but only because two errors cancel (B1) |
 
 ## 5. Level 1: subsystems
 
@@ -116,6 +116,8 @@ SYS-1 is too large to prove in one step, so we split it along the README's archi
 ```
 
 This is **assume-guarantee** reasoning. The core assumes that memory requests are answered correctly, and the MEM properties prove that the controller does so. Each assumption about a neighbour has to be proved about that neighbour.
+
+The predictions below assume every register starts in its reset state. B4 is about cases where that is not true, and is covered by the SYS properties.
 
 ### 5.1 Dispatcher (`dispatch.sv`)
 
@@ -145,7 +147,7 @@ MEM-6 and MEM-7 show why context matters: a module can be unfair alone and still
 
 | ID | Property | Kind | Expect |
 |---|---|---|---|
-| CORE-1 | One pass from `FETCH` to `UPDATE` changes each active thread's registers, NZP and PC exactly as the ISA says | Safety | Fail: B1, B2 |
+| CORE-1 | One pass from `FETCH` to `UPDATE` changes each active thread's registers, NZP and PC exactly as the ISA says | Safety | Fail: B1, B2, B6 |
 | CORE-2 | `LDR` and `STR` make one correct request per active thread. Other instructions make none | Safety | Hold |
 | CORE-3 | Inactive threads never access memory | Safety | Hold |
 | CORE-4 | At the first instruction, R13, R14 and R15 hold the block ID, block size and thread ID | Safety | Hold |
@@ -160,12 +162,12 @@ These are small, need few assumptions, and are the best place to start reading.
 
 | ID | Module | Property | Expect |
 |---|---|---|---|
-| ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | Hold |
-| ALU-2 | `alu` | `CMP` sets exactly one of N, Z, P, in the ISA's bit order (D1) | Fail: B1 |
+| ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | Fail: B6, for `DIV` by zero only |
+| ALU-2 | `alu` | `CMP` sets exactly one of N, Z, P, in the ISA's bit order (D1) | Fail: B1. "Exactly one" is **proved** (run 1), but the wrong flag is set |
 | ALU-3 | `alu` | The output changes only in `EXECUTE` or on reset | Hold |
 | PC-1 | `pc` | Next PC is the immediate if a branch matches NZP, otherwise PC + 1 (D6, D7) | Hold |
 | PC-2 | `pc` | NZP changes only on `CMP` or reset | Hold |
-| BR-1 | `alu` + `pc` + `decoder` | After `CMP Rs, Rt`, a `BRn` is taken exactly when `Rs < Rt`. Same for `BRz` and `BRp` | Fail: B1 |
+| BR-1 | `alu` + `pc` + `decoder` | After `CMP Rs, Rt`, a `BRn` is taken exactly when `Rs < Rt`. Same for `BRz` and `BRp` | `BRn` and `BRp` **refuted**: B1. `BRz` **proved** (run 1) |
 | DEC-1 | `decoder` | Each opcode gives exactly the control signals its ISA row needs (D4) | Hold |
 | DEC-2 | `decoder` | Register, immediate and `nzp` fields match the ISA encoding | Hold |
 | REG-1 | `registers` | An instruction changes only `Rd`, and never R13 to R15 (D5) | Hold |
@@ -184,11 +186,12 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 
 | ID | Location | Suspicion | Shown by |
 |---|---|---|---|
-| B1 | `src/alu.sv:39` | The subtraction is unsigned, so "less than" is never true and "greater than" means "not equal". The bit order is also reversed from the ISA. `matmul` passes because the errors cancel | ALU-2, BR-1 |
+| B1 | `src/alu.sv:39` | **Confirmed in run 1.** The subtraction is unsigned, so "less than" is never true and "greater than" means "not equal". The bit order is also reversed from the ISA. `matmul` passes because the errors cancel | ALU-2, BR-1 |
 | B2 | `src/scheduler.sv:104` | The next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | CORE-6, SYS-2 |
 | B3 | `src/gpu.sv:115` | The program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
-| B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-5 |
+| B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
 | B5 | `src/scheduler.sv:79` | `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so it could stick at 1. Tools may differ | SCH-3 |
+| B6 | `src/alu.sv:53` | `DIV` by zero is undefined in Verilog, but D3 now requires 255. This is a new requirement, not a mistake by the original author | ALU-1 |
 
 **When a property fails:**
 
