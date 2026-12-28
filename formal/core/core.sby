@@ -1,0 +1,32 @@
+# Run with: make formal_core
+# One task per thread, because each thread is compared with its own model.
+
+[tasks]
+prove0 prove t0
+prove1 prove t1
+prove2 prove t2
+prove3 prove t3
+cover3 cover t3
+
+[options]
+prove: mode prove
+prove: depth 3
+cover: mode cover
+cover: depth 60
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal -mem2reg core.v
+read -formal core_props.sv
+t0: hierarchy -top core_props -chparam T 0
+t1: hierarchy -top core_props -chparam T 1
+t2: hierarchy -top core_props -chparam T 2
+t3: hierarchy -top core_props -chparam T 3
+prep -flatten -top core_props
+
+[files]
+build/formal/core.v
+formal/core/core_props.sv
+formal/core/core_probes.vh

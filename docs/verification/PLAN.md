@@ -148,14 +148,16 @@ MEM-6 and MEM-7 show why context matters: a module can be unfair alone and still
 
 | ID | Property | Kind | Expect |
 |---|---|---|---|
-| CORE-1 | One pass from `FETCH` to `UPDATE` changes each active thread's registers, NZP and PC exactly as the ISA says | Safety | Fail: B1, B2, B6 |
-| CORE-2 | `LDR` and `STR` make one correct request per active thread. Other instructions make none | Safety | Hold |
-| CORE-3 | Inactive threads never access memory | Safety | Hold |
-| CORE-4 | At the first instruction, R13, R14 and R15 hold the block ID, block size and thread ID | Safety | Hold |
+| CORE-1 | One pass from `FETCH` to `UPDATE` changes each active thread's registers, NZP and PC exactly as the ISA says | Safety | **Proved** with SymbiYosys against a reference model of the ISA, for all 4 threads, any program and any memory timing. Assumes A6 and the dispatcher rules (DSP-2, DSP-3) |
+| CORE-2 | `LDR` and `STR` make one correct request per active thread. Other instructions make none | Safety | **Proved** with SymbiYosys against a reference model of the ISA, for all 4 threads, any program and any memory timing. Assumes A6 and the dispatcher rules (DSP-2, DSP-3) |
+| CORE-3 | Inactive threads never access memory | Safety | **Proved** with SymbiYosys against a reference model of the ISA, for all 4 threads, any program and any memory timing. Assumes A6 and the dispatcher rules (DSP-2, DSP-3) |
+| CORE-4 | At the first instruction, R13, R14 and R15 hold the block ID, block size and thread ID | Safety | **Proved** with SymbiYosys against a reference model of the ISA, for all 4 threads, any program and any memory timing. Assumes A6 and the dispatcher rules (DSP-2, DSP-3) |
 | CORE-5 | If memory answers, every instruction eventually completes | Liveness | Hold, now that B5 is fixed |
-| CORE-6 | With fewer than 4 active threads, the core still moves to the next instruction | Safety | Hold, now that B2 is fixed |
+| CORE-6 | With fewer than 4 active threads, the core still moves to the next instruction | Safety | **Proved** as part of CORE-1. Failed on the original code: B2 |
 
 CORE-1 is the key step. Once one instruction is correct, induction extends the result to whole programs.
+
+The proof compares the real core with a small model that runs one ISA instruction at a time (`formal/core/core_props.sv`). It covers the wiring in `core.sv`, which the Aristotle runs had assumed. It treats data memory as free: a load may return any value. That the value is the right one is shown separately (MEM-2, MEM-4).
 
 ## 6. Level 2: modules
 
