@@ -54,6 +54,7 @@ All of these were agreed on 2026-12-28. They are part of the specification from 
 | D10 | In what order do different threads' memory accesses happen? | Within a block, each instruction finishes for all threads before the next starts. No other order is promised | The README says threads run "in-sync" |
 | D11 | How is a second kernel launched? | Reset first. `done` stays high until then | The README describes a single launch |
 | D12 | How long must reset be held? | One clock edge is enough | The existing tests hold it for one. If the hardware needs more, that is a bug (B4) |
+| D13 | Which thread decides where the core goes next? | After an instruction that is not `RET`, `current_pc` equals the `next_pc` of every active thread, given that they agree (A6). Switched-off threads have no influence | Real GPUs follow the same rule. We implement it by using thread 0, which is active in every running block |
 
 ### Out of scope
 
@@ -152,7 +153,7 @@ MEM-6 and MEM-7 show why context matters: a module can be unfair alone and still
 | CORE-3 | Inactive threads never access memory | Safety | Hold |
 | CORE-4 | At the first instruction, R13, R14 and R15 hold the block ID, block size and thread ID | Safety | Hold |
 | CORE-5 | If memory answers, every instruction eventually completes | Liveness | Hold, unless B5 is real |
-| CORE-6 | With fewer than 4 active threads, the core still moves to the next instruction | Safety | Fail: B2 |
+| CORE-6 | With fewer than 4 active threads, the core still moves to the next instruction | Safety | Hold, now that B2 is fixed |
 
 CORE-1 is the key step. Once one instruction is correct, induction extends the result to whole programs.
 
@@ -179,6 +180,7 @@ These are small, need few assumptions, and are the best place to start reading.
 | SCH-1 | `scheduler` | Stages run in the README's order, with no skips | **Proved** with SymbiYosys |
 | SCH-2 | `scheduler` | It never leaves `WAIT` while an LSU is busy | **Proved** with SymbiYosys |
 | SCH-3 | `scheduler` | It leaves `WAIT` once all LSUs are finished | **Proved** with SymbiYosys, in a stronger form: it leaves at the first clock edge where all LSUs are finished |
+| SCH-4 | `scheduler` | After an instruction that is not `RET`, the core goes to the `next_pc` of every active thread (D13). Assumes 1 to 4 active threads that agree | Failed on the original code: B2. **Proved** with SymbiYosys after the fix |
 | DCR-1 | `dcr` | `thread_count` is the last value written, or 0 after reset | Hold |
 
 ## 7. Suspected bugs
@@ -188,7 +190,7 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 | ID | Location | Suspicion | Shown by |
 |---|---|---|---|
 | B1 | `src/alu.sv:39` | **Fixed.** Confirmed in run 1, fix proved in run 2. The subtraction is unsigned, so "less than" is never true and "greater than" means "not equal". The bit order is also reversed from the ISA. `matmul` passes because the errors cancel | ALU-2, BR-1 |
-| B2 | `src/scheduler.sv:104` | The next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | CORE-6, SYS-2 |
+| B2 | `src/scheduler.sv:104` | **Fixed** by using thread 0. On the original code, `matadd` hung with 1, 2, 3, 5, 6 and 7 threads, and worked with 4 and 8. After the fix, all of 1 to 8 give correct results in simulation (`make test_thread_counts`). The original problem: the next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | SCH-4, CORE-6, SYS-2 |
 | B3 | `src/gpu.sv:115` | The program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
 | B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
 | B5 | `src/scheduler.sv:79` | `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so it could stick at 1. Tools may differ. `sv2v`, which this project uses, sets it to 0 every time, so the bug cannot appear there. Still open for tools that read the SystemVerilog directly | SCH-3 |

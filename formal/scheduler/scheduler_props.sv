@@ -16,7 +16,8 @@ module scheduler_props (
     input wire decoded_ret,
     input wire [2:0] fetcher_state,
     input wire [7:0] lsu_state, // 4 threads x 2 bits (sv2v packs the array)
-    input wire [31:0] next_pc   // 4 threads x 8 bits
+    input wire [31:0] next_pc,  // 4 threads x 8 bits
+    input wire [2:0] thread_count // active threads in this block; not a scheduler input
 );
     localparam IDLE = 3'd0, FETCH = 3'd1, DECODE = 3'd2, REQUEST = 3'd3,
         WAIT = 3'd4, EXECUTE = 3'd5, UPDATE = 3'd6, DONE = 3'd7;
@@ -52,6 +53,18 @@ module scheduler_props (
     endgenerate
     wire any_busy = |lsu_busy;
 
+    // Thread t is active when t < thread_count, as in core.sv.
+    // threads_agree: all active threads have the same next PC as thread 0.
+    wire [3:0] active;
+    wire [3:0] differs;
+    generate
+        for (t = 0; t < 4; t = t + 1) begin : pcs
+            assign active[t] = t < thread_count;
+            assign differs[t] = active[t] && next_pc[t*8 +: 8] != next_pc[7:0];
+        end
+    endgenerate
+    wire threads_agree = differs == 4'b0;
+
     // $past has no meaning at the very first edge
     reg past_valid = 1'b0;
     always @(posedge clk) past_valid <= 1'b1;
@@ -86,6 +99,20 @@ module scheduler_props (
             // holds, so does SCH-3.
             if ($past(core_state) == WAIT && !$past(any_busy))
                 sch3_leave: assert (core_state == EXECUTE);
+
+            // SCH-4 (decision D13): after an instruction that is not RET, the core
+            // goes to the next PC of every active thread. Inactive threads have no
+            // influence. This relies on two things that are not proved here:
+            //   - a running block has 1 to 4 active threads (dispatcher, DSP-2)
+            //   - all active threads agree on the next PC (assumption A6)
+            if ($past(core_state) == UPDATE && !$past(decoded_ret)
+                    && $past(thread_count) >= 1 && $past(thread_count) <= 4
+                    && $past(threads_agree)) begin
+                if ($past(active[0])) sch4_thread0: assert (current_pc == $past(next_pc[7:0]));
+                if ($past(active[1])) sch4_thread1: assert (current_pc == $past(next_pc[15:8]));
+                if ($past(active[2])) sch4_thread2: assert (current_pc == $past(next_pc[23:16]));
+                if ($past(active[3])) sch4_thread3: assert (current_pc == $past(next_pc[31:24]));
+            end
         end
     end
 
@@ -104,6 +131,11 @@ module scheduler_props (
             if (core_state == UPDATE && !decoded_ret) looped <= 1'b1;
         end
         cover_leave_after_waiting: cover (seen_reset && waited && core_state == EXECUTE);
+        // A block with only 2 active threads moves on while thread 3 disagrees
+        cover_partial_block: cover (seen_reset && past_valid && !$past(reset)
+            && $past(core_state) == UPDATE && core_state == FETCH
+            && $past(thread_count) == 2 && $past(threads_agree)
+            && $past(next_pc[7:0]) != $past(next_pc[31:24]));
         cover_done: cover (seen_reset && waited && looped && core_state == DONE);
     end
 endmodule

@@ -100,8 +100,10 @@ module scheduler #(
                         done <= 1;
                         core_state <= DONE;
                     end else begin 
-                        // TODO: Branch divergence. For now assume all next_pc converge
-                        current_pc <= next_pc[THREADS_PER_BLOCK-1];
+                        // TODO: Branch divergence. For now assume the next_pc of all active threads converge.
+                        // Use thread 0, because it is active in every running block. The last thread may be
+                        // switched off, and then its next_pc is not valid.
+                        current_pc <= next_pc[0];
 
                         // Update is synchronous so we move on after one cycle
                         core_state <= FETCH;
