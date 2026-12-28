@@ -360,3 +360,66 @@ Keep the earlier results on record as results for the old code. If anything is r
 **Vacuity.** Aristotle proved that a real run of the design meets the assumptions, including one that divides by zero.
 
 **This completes step 1 of the plan.** The limits are the same as before: the scheduler, fetcher, LSUs and register file appear only as assumptions about the inputs.
+
+## Run 5: registers, fetcher and device control register
+
+- **Started:** 2026-12-28, in the same project as runs 1 to 4
+- **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
+- **Code:** `src/registers.sv`, `src/fetcher.sv` and `src/dcr.sv`, after removing an extra comma from the port lists of the last two
+- **Plan items:** REG-1, REG-2, FET-1, DCR-1
+- **Status:** running
+
+**Purpose.** Finish step 2 of the plan, except for the LSU, which is verified by hand. Property 7 also proves something the ALU runs only assumed: that `rs` and `rt` stay stable while an instruction uses them.
+
+**Prediction, made before the run:** all 16 properties are proved.
+
+**Assumptions to remember.** Property 12 assumes that memory returns the right data for each address. Proving that the memory controller does so is a separate item (MEM-2). Property 15 assumes that memory eventually answers.
+
+### Prompt
+
+```text
+New modules in the same project: src/registers.sv, src/fetcher.sv and src/dcr.sv. Please verify them separately; they are not connected to each other here. Do not modify src/*.sv and do not create fixed copies. We will make any fix ourselves.
+
+The specification is the ISA, the project's documentation and our decisions, not the Verilog. If they disagree, report a refuted property; do not weaken it to match the RTL.
+
+Common setting: one free clock, fair only where a liveness property needs it. Default parameters, except that registers must be checked for THREAD_ID = 0, 1, 2 and 3, with THREADS_PER_BLOCK = 4 and DATA_BITS = 8. A wiring-only top with four independent instances is fine. "After a reset" means: reset was high at an earlier rising edge and has been low since. Unless a property says otherwise, assume nothing about the inputs.
+
+REGISTERS. Documentation: each thread has 16 registers. R0 to R12 are read/write. R13, R14 and R15 are read-only and hold the block ID (block_id), the block size (always THREADS_PER_BLOCK) and the thread ID (THREAD_ID). Decision D5: an instruction that writes to R13, R14 or R15 changes nothing. Core stages: REQUEST = 3, UPDATE = 6.
+
+1. Right after a rising edge with reset = 1: R0 to R13 are 0, R14 is THREADS_PER_BLOCK, R15 is THREAD_ID, and rs and rt are 0.
+2. After a reset, R14 is always THREADS_PER_BLOCK and R15 is always THREAD_ID.
+3. Write: at a rising edge with reset = 0, enable = 1, core_state = UPDATE, decoded_reg_write_enable = 1 and Rd = decoded_rd_address in R0 to R12, right after the edge Rd holds alu_out if decoded_reg_input_mux = 00, lsu_out if 01, and decoded_immediate if 10, using the values at the edge. The code 11 is never produced by the decoder, so it is left unspecified.
+4. Nothing else is written: each of R0 to R12 changes only at a rising edge with reset = 1, or with enable = 1, core_state = UPDATE, decoded_reg_write_enable = 1 and decoded_rd_address equal to that register.
+5. R13 changes only at a rising edge with reset = 1 or enable = 1. Right after a rising edge with reset = 0 and enable = 1, it equals the value block_id had at the edge.
+6. Read: at a rising edge with reset = 0, enable = 1 and core_state = REQUEST, right after the edge rs and rt hold the values that the registers numbered decoded_rs_address and decoded_rt_address had just before the edge, for all 16 registers.
+7. rs and rt change only at a rising edge with reset = 1, or with enable = 1 and core_state = REQUEST.
+
+FETCHER. Documentation: it asynchronously fetches the instruction at the current program counter from program memory. fetcher_state is IDLE = 0, FETCHING = 1, FETCHED = 2. Core stages: FETCH = 1, DECODE = 2.
+
+8. Right after a rising edge with reset = 1: fetcher_state is IDLE and mem_read_valid is 0.
+9. After a reset, fetcher_state is always IDLE, FETCHING or FETCHED, and mem_read_valid is 1 exactly when it is FETCHING.
+10. Start: at a rising edge with reset = 0, fetcher_state = IDLE and core_state = FETCH, right after the edge fetcher_state is FETCHING, mem_read_valid is 1 and mem_read_address is the value current_pc had at the edge.
+11. Stable request: after a reset, at a rising edge with reset = 0, mem_read_valid = 1 and mem_read_ready = 0, right after the edge mem_read_valid is still 1 and mem_read_address has not changed.
+12. Correct instruction: assume program memory is a fixed function M from addresses to instructions, and that at every rising edge with mem_read_valid = 1 and mem_read_ready = 1, mem_read_data = M(mem_read_address). Then, after a reset, whenever fetcher_state is FETCHED, instruction = M(pc), where pc is the value current_pc had at the rising edge where this fetch started.
+13. instruction changes only at a rising edge with reset = 1, or with fetcher_state = FETCHING and mem_read_ready = 1.
+14. At a rising edge with reset = 0 and fetcher_state = FETCHED, right after the edge fetcher_state is IDLE if core_state was DECODE, and still FETCHED otherwise.
+15. Liveness: assume a fair clock, that reset stays low, and that memory eventually answers, meaning that whenever mem_read_valid is 1, some later rising edge has mem_read_ready = 1 or mem_read_valid = 0. Then, after a reset, whenever fetcher_state is FETCHING, it is eventually FETCHED.
+
+DEVICE CONTROL REGISTER. Documentation: it stores thread_count, the number of threads to launch.
+
+16. Right after a rising edge, thread_count is 0 if reset was 1; otherwise device_control_data if device_control_write_enable was 1; otherwise unchanged. All inputs are taken at the edge. thread_count does not change at any other time.
+
+Keep each numbered item as a separate, clearly named property. For each refuted one, give a concrete counterexample, with a testbench and VCD waveform if possible. State any assumption you add, and say if any property holds only vacuously.
+```
+
+### Question from Aristotle: do the statements match?
+
+```text
+I have written the formal statements of properties 1–16 (published in Spec/Regs/, Spec/Fetcher/ and Spec/Dcr/; each is described in plain English in the property table). Two readings I chose: (a) for property 12, the instruction delivered when fetcher_state is FETCHED must equal M(current_pc) at the IDLE→FETCHING edge of the same fetch, and such a start edge must exist after the reset; (b) for property 15, 'memory eventually answers' is required only after the reset, and an answer at the same edge counts. Do these statements match what you intend? Proof work continues meanwhile.
+```
+
+We answered "Yes, the statements match", after reading Aristotle's description of all 16 properties and the Lean code of 12 and 15. Both readings make the properties slightly stronger than our wording, because they assume less about memory.
+
+### Result
+
+Pending.
