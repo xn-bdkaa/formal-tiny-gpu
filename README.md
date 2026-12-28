@@ -10,24 +10,39 @@ Tests check some inputs. A proof checks all of them. This project uses proofs to
 
 | Part | What is proved | Tool |
 |---|---|---|
-| ALU | Arithmetic and `CMP` match the ISA for all inputs | Aristotle |
+| ALU | Arithmetic and `CMP` match the ISA for all inputs | Aristotle, SymbiYosys |
 | PC | Branches follow the latest `CMP`, for all 8 conditions. Other instructions except `RET` go to PC + 1 | Aristotle |
 | Decoder | Correct control signals for all 65,536 possible instructions | Aristotle |
+| Registers, fetcher, device control register | Reads, writes and instruction fetches are correct. Every fetch finishes if memory answers | Aristotle |
 | Scheduler | Stages run in order. The core never leaves `WAIT` too early and never gets stuck there. It goes to the next address of the active threads | SymbiYosys |
+| Dispatcher | Every block runs exactly once, with the right number of threads. `done` rises only when all blocks have finished | SymbiYosys |
+| Memory controllers | Every request is carried out exactly once, and the answer goes to the thread that asked | SymbiYosys |
+| Core | Every thread behaves exactly like a small reference model of the ISA, for any program | SymbiYosys |
+| Whole GPU | Memory answers never get mixed up. When `done` rises, all writes are finished. `matadd` is correct for all possible matrices | SymbiYosys |
 
-**Changed in the design:**
+**Bugs found and fixed:**
 
 - **`CMP` was wrong.** It never reported "less than", and its flags were in a different order than branches expect. As a result, `BRn` branched whenever two values differed, and `BRp` never branched. The original `matmul` test passed anyway, because the two errors cancelled out in its loop.
 - **Kernels hung unless the number of threads was a multiple of 4.** The core took its next address from the last thread in a block, even if that thread was switched off. It now uses the first thread, which is always active. The original tests only used 4 and 8 threads, so they never showed it.
-- **Division by zero returned an undefined value.** It now returns 255. This is a new requirement, not a mistake in the original design.
+- **A short reset could corrupt data memory.** After a reset of one or two clock edges, a leftover value could reach memory as a write before the GPU was even started. One edge is now enough.
+- **The core could get stuck after its first memory access**, depending on the tool. A variable was cleared only once instead of every time. The original tests use `sv2v`, which hides this bug. Verilator and Icarus Verilog show it.
+- **The read-only program memory controller could start a write**, because its write inputs are not connected and its `WRITE_ENABLE` setting was ignored. That could block all instruction fetches.
 
-**Not verified yet:** the registers, LSU, fetcher, device control register, dispatcher, memory controllers, the complete core and the whole GPU. The proofs for the ALU, PC and decoder assume how the rest of the GPU drives them. There are also open suspicions, listed in the plan.
+One more change is a new requirement, not a bug: **division by zero** returned an undefined value and now returns 255.
+
+**Not proved yet:**
+
+- The LSU on its own. Its behaviour inside the core is covered by the core proof.
+- That the whole GPU always finishes.
+- The whole GPU against the ISA as one single statement. The parts are proved, but the argument that joins them is only on paper. The [plan](docs/verification/PLAN.md) explains it.
+
+All results hold for the default setup (2 cores, 4 threads per block, 4 data channels) and under the assumptions in the plan. For example, all threads in a block must take the same branches.
 
 **Read more:**
 
-- [Verification plan](docs/verification/PLAN.md): the specification, assumptions, properties and suspected bugs
+- [Verification plan](docs/verification/PLAN.md): the specification, assumptions, properties and bugs
 - [Aristotle log](docs/verification/aristotle-log.md): every prompt, prediction and result
-- [Scheduler properties](formal/scheduler/scheduler_props.sv): run them with `make formal_scheduler` (needs `sv2v`, `yosys`, `sby` and `yices`)
+- [`formal/`](formal): the SymbiYosys properties. Run them with `make formal_<name>`, for example `make formal_core` (needs `sv2v`, `yosys`, `sby` and `yices`)
 
 ## Who did what
 
@@ -38,7 +53,7 @@ Much of this work was done with AI tools.
 - Chose the project, its goals and the overall direction
 - Made the 13 design decisions where the original README is silent, such as unsigned `CMP` and 255 for division by zero. The options were prepared by LLM agent
 - Decided to use the suspected `CMP` bug as a blind test of Aristotle
-- Approved the code changes and each Aristotle run
+- Approved the first code changes and Aristotle runs, then asked the LLM agent to continue alone overnight. The dispatcher, memory, core and whole-GPU work was done in that time
 - Worked out by hand that fixing only half of the `CMP` bug would break `matmul`, which a simulation then confirmed
 - Drafted the idea behind the scheduler's "never get stuck in `WAIT`" property, which LLM agent then made precise
 
@@ -47,7 +62,7 @@ Much of this work was done with AI tools.
 - Read the Verilog and found the suspected bugs
 - Wrote the verification plan, the prompts for Aristotle, and the final wording of all properties so far
 - Wrote the fixes, the SymbiYosys setup and the SystemVerilog properties
-- Ran the simulations, and planted bugs to test the scheduler properties
+- Ran the simulations, and planted bugs to test the properties
 - Wrote the documentation, including this section
 
 **[Aristotle](https://aristotle.harmonic.fun) (Harmonic's AI verification agent):**
