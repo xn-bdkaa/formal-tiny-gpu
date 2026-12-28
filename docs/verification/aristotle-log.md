@@ -215,7 +215,7 @@ The original code passes both tests although it has two bugs, because they cance
 - **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
 - **Code:** `src/alu.sv`, `src/pc.sv` and `src/decoder.sv` as in run 2, with the `CMP` fix
 - **Plan items:** ALU-1, ALU-3, PC-1, PC-2, DEC-1, DEC-2
-- **Status:** running
+- **Status:** complete. 13 properties proved, 1 refuted
 
 **Purpose.** Finish step 1 of the plan. Property 7 also closes two gaps left by run 2: instructions between a `CMP` and its branch, and branches that test several flags at once.
 
@@ -273,6 +273,76 @@ Decoder, right after a rising edge with core_state = DECODE and reset = 0, for e
 14. Any time: the decoder's outputs change only at a rising edge where reset = 1 or core_state = DECODE.
 
 Keep each numbered item as a separate, clearly named property. For each refuted one, give a concrete counterexample, with a testbench and VCD waveform if possible. State any assumption you add, and say if any property holds only vacuously.
+```
+
+### Question from Aristotle: does the spec match?
+
+```text
+Spec confirmation: I have written your 14 properties in Spec/Isa/Property.lean (helpers in Spec/Isa/Setup.lean) over the unchanged src/alu.sv, src/pc.sv and src/decoder.sv, wired by harness/cmp_branch_top.sv with one free clk. Please confirm they match what you want, given these readings. (a) Instruction sequence: each instruction runs FETCH≥1, DECODE, REQUEST, WAIT≥1, EXECUTE, UPDATE on consecutive rising edges. The sequence may stop at the last instruction's EXECUTE edge. reset is high at one rising edge before the sequence and low at every step after it; enable is high from that edge on. Cycles between that reset edge and the first FETCH are otherwise unconstrained. For the last instruction, the rs/rt and current_pc stability windows end at its EXECUTE edge. (b) Properties 1–5 and 9 apply to every instruction of the sequence that has the given opcode, not just the last one. 'Rs' and 'Rt' are the rs and rt input values held during that instruction. (c) Property 7: instructions before the CMP are arbitrary. The ones strictly between the CMP and the branch are anything except CMP and RET. (d) Property 8: 'no CMP since reset' means no rising edge after the reset edge, up to the branch's EXECUTE edge, has core_state = DECODE (2) with a CMP opcode on instruction. This also covers cycles before the sequence starts. (e) Properties 6, 10 and 14 compare each signal at consecutive simulation steps t and t+1, for every t from 0, with any inputs and no reset. Property 10 reads pc's internal nzp register. (f) Properties 11–13 assume only a rising edge with core_state = DECODE and reset = 0, with no reset sequence; the decoder has no enable input. Property 13 leaves decoded_reg_input_mux unconstrained for the other opcodes.
+```
+
+We answered "Confirmed as stated", after reading the Lean code of properties 5, 7, 8, 10 and 12 and their main definitions. Where Aristotle had to choose a reading, it chose the stricter one. For example, it assumes nothing about `core_state` between reset and the first instruction.
+
+### Result
+
+**13 properties proved, 1 refuted. Every prediction was right.**
+
+| # | Property | Result |
+|---|---|---|
+| 1-3 | `ADD`, `SUB` and `MUL` are correct modulo 256 | Proved |
+| 4 | `DIV` is correct when `Rt` is not 0 | Proved |
+| 5 | `DIV` by zero returns 255 | **Refuted** |
+| 6 | The ALU output changes only in `EXECUTE` or on reset | Proved |
+| 7 | A branch uses the latest `CMP`, for all 8 conditions, with any number of other instructions in between | Proved |
+| 8 | A branch before any `CMP` is not taken | Proved |
+| 9 | All other instructions except `RET` go to PC + 1 | Proved |
+| 10 | The saved flags change only in the `UPDATE` stage of a `CMP`, or on reset | Proved |
+| 11-13 | The decoder's fields, enables and register input selection are correct for all 65,536 instructions | Proved |
+| 14 | The decoder's outputs change only in `DECODE` or on reset | Proved |
+
+**Counterexample for property 5.** `DIV` with `Rs = 7` and `Rt = 0` gives 0 in Verilator instead of 255. The cause is `rs / rt` in `src/alu.sv:53` (B6). Verilog does not define division by zero, so the result could be any value. Aristotle also showed that every value from 0 to 255 is possible, including 255.
+
+**Lesson:** a simulation shows one possible behaviour. If the simulator had happened to return 255, a test would have passed although the design guarantees nothing. The proof has to hold for every possible value.
+
+**Vacuity.** Aristotle checked that the assumptions of the sequence properties can really occur, for example with `CMP`, then `ADD`, then a branch.
+
+**Coverage.** The proofs refer to every line of `alu.sv`, `pc.sv` and `decoder.sv`. That does not mean that every behaviour of those lines is verified.
+
+**What this result does not cover:** how the scheduler, fetcher, LSUs and register file behave. They appear only as assumptions about the inputs.
+
+## Run 4: the division by zero fix
+
+- **Started:** 2026-12-28, in the same project as runs 1 to 3
+- **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
+- **Code:** as run 3, but with `src/alu.sv` from the commit "Return 255 for division by zero in the ALU"
+- **Plan items:** ALU-1, and all other step 1 properties again
+- **Status:** running
+
+**Purpose.** Prove that the fix for B6 works and breaks nothing else. We check all properties again, not just the refuted one, because the earlier proofs are about the old `alu.sv`.
+
+**The fix:**
+
+```diff
+- alu_out_reg <= rs / rt;
++ alu_out_reg <= (rt == 0) ? 8'd255 : rs / rt;
+```
+
+**Simulation before the run.** With Icarus Verilog, the fixed ALU gives the right result for all 65,536 divisions, and `matadd` and `matmul` still pass.
+
+**Prediction, made before the run:** all 15 properties are proved.
+
+### Prompt
+
+```text
+We fixed the DIV by zero defect ourselves and uploaded the new src/alu.sv. The DIV case now reads: alu_out_reg <= (rt == 0) ? 8'd255 : rs / rt. This implements decision D3 (DIV by zero returns 255). Nothing else in alu.sv changed except a comment. src/pc.sv, src/decoder.sv and the wiring-only top are unchanged. Do not modify src/*.sv and do not create fixed copies.
+
+Because alu.sv changed, please check everything again on the new code:
+1. All 14 properties of the previous run (Spec/Isa/Property.lean).
+2. cmp_flags_exact from the run before that (Spec/Fixed/Property.lean).
+
+Keep every statement and assumption exactly as it is, so the results compare directly with the earlier runs. You confirmed these statements with us already, so there is no need to ask again unless something has to change.
+
+Keep the earlier results on record as results for the old code. If anything is refuted, give a concrete counterexample as before. The other decisions are unchanged.
 ```
 
 ### Result
