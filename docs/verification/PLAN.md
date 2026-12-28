@@ -124,10 +124,10 @@ The predictions below assume every register starts in its reset state. B4 is abo
 
 | ID | Property | Kind | Expect |
 |---|---|---|---|
-| DSP-1 | Block IDs 0 to `ceil(thread_count / 4) - 1` are each issued exactly once, and no others | Safety | Hold |
-| DSP-2 | Every block gets 4 threads, except the last, which gets the remainder. The total is `thread_count` | Safety | Hold |
-| DSP-3 | A core gets a new block only after finishing its last one and being reset | Safety | Hold |
-| DSP-4 | `done` rises only when all issued blocks have finished, and then stays high | Safety | Hold |
+| DSP-1 | Block IDs 0 to `ceil(thread_count / 4) - 1` are each issued exactly once, and no others | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
+| DSP-2 | Every block gets 4 threads, except the last, which gets the remainder. The total is `thread_count` | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
+| DSP-3 | A core gets a new block only after finishing its last one and being reset | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
+| DSP-4 | `done` rises only when all issued blocks have finished, and then stays high | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
 | DSP-5 | If every core eventually finishes its block, `done` eventually rises | Liveness | Hold |
 
 ### 5.2 Memory path (`controller.sv` and the registers in `gpu.sv`)
