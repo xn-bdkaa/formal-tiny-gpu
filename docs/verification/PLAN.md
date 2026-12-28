@@ -165,6 +165,7 @@ These are small, need few assumptions, and are the best place to start reading.
 | ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | `DIV` by zero refuted on the original code: B6 (run 3). All **proved** after the fix (run 4) |
 | ALU-2 | `alu` | `CMP` sets exactly one of N, Z, P, in the ISA's bit order (D1) | Failed on the original code: B1. **Proved** after the fix (run 2) |
 | ALU-3 | `alu` | The output changes only in `EXECUTE` or on reset | **Proved** (run 3) |
+| ALU-4 | `alu` | Right after a reset, the output is 0. The README does not say this, so the source is the code itself | **Proved** with SymbiYosys |
 | PC-1 | `pc` | Next PC is the immediate if a branch matches NZP, otherwise PC + 1 (D6, D7) | **Proved** (run 3) |
 | PC-2 | `pc` | NZP changes only on `CMP` or reset | **Proved** (run 3) |
 | BR-1 | `alu` + `pc` + `decoder` | After `CMP Rs, Rt`, a `BRn` is taken exactly when `Rs < Rt`. Same for `BRz` and `BRp` | `BRn` and `BRp` refuted on the original code: B1 (run 1). All three **proved** after the fix (run 2) |

@@ -1,4 +1,4 @@
-.PHONY: test compile formal_scheduler
+.PHONY: test compile
 
 export LIBPYTHON_LOC=$(shell cocotb-config --libpython)
 
@@ -19,11 +19,12 @@ compile:
 compile_%:
 	sv2v -w build/$*.v src/$*.sv
 
-# Model check the scheduler (needs sv2v, yosys, sby and yices)
-formal_scheduler:
+# Model check one module, e.g. formal_scheduler or formal_lsu
+# (needs sv2v, yosys, sby and yices)
+formal_%:
 	mkdir -p build/formal
-	sv2v -w build/formal/scheduler.v src/scheduler.sv
-	sby -f --prefix build/formal/scheduler formal/scheduler/scheduler.sby
+	sv2v -w build/formal/$*.v src/$*.sv
+	sby -f --prefix build/formal/$* formal/$*/$*.sby
 
 # TODO: Get gtkwave visualizaiton
 
