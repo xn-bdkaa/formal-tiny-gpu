@@ -134,11 +134,11 @@ The predictions below assume every register starts in its reset state. B4 is abo
 
 | ID | Property | Kind | Expect |
 |---|---|---|---|
-| MEM-1 | Two channels never serve the same consumer at once | Safety | Hold |
-| MEM-2 | Each answer goes to the consumer that asked, with the data for its address | Safety | Hold |
-| MEM-3 | Each request causes exactly one memory transaction: none lost, none repeated | Safety | Hold |
+| MEM-1 | Two channels never serve the same consumer at once | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
+| MEM-2 | Each answer goes to the consumer that asked, with the data for its address | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
+| MEM-3 | Each request causes exactly one memory transaction: none lost, none repeated | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
 | MEM-4 | An LSU or fetcher never mistakes an old `ready` for the answer to a new request | Safety | Hold |
-| MEM-5 | The program memory controller never starts a write | Safety | Fail: B3 |
+| MEM-5 | The program memory controller never starts a write | Safety | Failed on the original code: B3. **Proved** with SymbiYosys after the fix |
 | MEM-6 | Every request is eventually served, for any well-behaved consumers | Liveness | Fail: low-numbered consumers have priority and can starve the rest |
 | MEM-7 | Every request is eventually served inside the real GPU, where threads wait for each other | Liveness | Hold once B3 is fixed |
 
@@ -191,7 +191,7 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 |---|---|---|---|
 | B1 | `src/alu.sv:39` | **Fixed.** Confirmed in run 1, fix proved in run 2. The subtraction is unsigned, so "less than" is never true and "greater than" means "not equal". The bit order is also reversed from the ISA. `matmul` passes because the errors cancel | ALU-2, BR-1 |
 | B2 | `src/scheduler.sv:104` | **Fixed** by using thread 0. On the original code, `matadd` hung with 1, 2, 3, 5, 6 and 7 threads, and worked with 4 and 8. After the fix, all of 1 to 8 give correct results in simulation (`make test_thread_counts`). The original problem: the next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | SCH-4, CORE-6, SYS-2 |
-| B3 | `src/gpu.sv:115` | The program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
+| B3 | `src/gpu.sv:115` | **Fixed.** The controller now ignores write requests when `WRITE_ENABLE` is 0. The original problem: the program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
 | B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
 | B5 | `src/scheduler.sv:79` | **Fixed.** With the original code, Verilator and Icarus Verilog leave the core stuck in `WAIT` after the first memory access when they read the file directly. The project's own tests use `sv2v`, which hides the bug. The original problem: `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so after one wait it stays 1 | SCH-3 |
 | B6 | `src/alu.sv:53` | **Fixed.** Confirmed in run 3, fix proved in run 4. `DIV` by zero is undefined in Verilog, but D3 now requires 255. This is a new requirement, not a mistake by the original author | ALU-1 |

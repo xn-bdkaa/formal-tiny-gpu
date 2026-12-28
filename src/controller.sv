@@ -80,7 +80,7 @@ module controller #(
 
                                 // Once we find a pending request, pick it up with this channel and stop looking for requests
                                 break;
-                            end else if (consumer_write_valid[j] && !channel_serving_consumer[j]) begin 
+                            end else if (WRITE_ENABLE && consumer_write_valid[j] && !channel_serving_consumer[j]) begin 
                                 channel_serving_consumer[j] = 1;
                                 current_consumer[i] <= j;
 
