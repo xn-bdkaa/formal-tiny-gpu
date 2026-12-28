@@ -13,14 +13,15 @@ Tests check some inputs. A proof checks all of them. This project uses proofs to
 | ALU | Arithmetic and `CMP` match the ISA for all inputs | Aristotle |
 | PC | Branches follow the latest `CMP`, for all 8 conditions. Other instructions except `RET` go to PC + 1 | Aristotle |
 | Decoder | Correct control signals for all 65,536 possible instructions | Aristotle |
-| Scheduler | Stages run in order. The core never leaves `WAIT` too early and never gets stuck there | SymbiYosys |
+| Scheduler | Stages run in order. The core never leaves `WAIT` too early and never gets stuck there. It goes to the next address of the active threads | SymbiYosys |
 
 **Changed in the design:**
 
 - **`CMP` was wrong.** It never reported "less than", and its flags were in a different order than branches expect. As a result, `BRn` branched whenever two values differed, and `BRp` never branched. The original `matmul` test passed anyway, because the two errors cancelled out in its loop.
+- **Kernels hung unless the number of threads was a multiple of 4.** The core took its next address from the last thread in a block, even if that thread was switched off. It now uses the first thread, which is always active. The original tests only used 4 and 8 threads, so they never showed it.
 - **Division by zero returned an undefined value.** It now returns 255. This is a new requirement, not a mistake in the original design.
 
-**Not verified yet:** the registers, LSU, fetcher, device control register, dispatcher, memory controllers, the complete core and the whole GPU. The proofs for the ALU, PC and decoder assume how the rest of the GPU drives them. There are also open suspicions, such as kernels hanging when the number of threads is not a multiple of 4.
+**Not verified yet:** the registers, LSU, fetcher, device control register, dispatcher, memory controllers, the complete core and the whole GPU. The proofs for the ALU, PC and decoder assume how the rest of the GPU drives them. There are also open suspicions, listed in the plan.
 
 **Read more:**
 
@@ -35,9 +36,9 @@ Much of this work was done with AI tools.
 **Me:**
 
 - Chose the project, its goals and the overall direction
-- Made the 12 design decisions where the original README is silent, such as unsigned `CMP` and 255 for division by zero. The options were prepared by LLM agent
+- Made the 13 design decisions where the original README is silent, such as unsigned `CMP` and 255 for division by zero. The options were prepared by LLM agent
 - Decided to use the suspected `CMP` bug as a blind test of Aristotle
-- Approved both code changes and each Aristotle run
+- Approved the code changes and each Aristotle run
 - Worked out by hand that fixing only half of the `CMP` bug would break `matmul`, which a simulation then confirmed
 - Drafted the idea behind the scheduler's "never get stuck in `WAIT`" property, which LLM agent then made precise
 
@@ -45,7 +46,7 @@ Much of this work was done with AI tools.
 
 - Read the Verilog and found the suspected bugs
 - Wrote the verification plan, the prompts for Aristotle, and the final wording of all properties so far
-- Wrote both fixes in the ALU, the SymbiYosys setup and the SystemVerilog properties
+- Wrote the fixes, the SymbiYosys setup and the SystemVerilog properties
 - Ran the simulations, and planted bugs to test the scheduler properties
 - Wrote the documentation, including this section
 
