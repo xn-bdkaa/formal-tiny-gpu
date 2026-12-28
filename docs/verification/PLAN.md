@@ -90,8 +90,8 @@ The main goal is that **the GPU does what the ISA says**. We state this with a *
 | SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | Fail: B1, B3, B4, B6 |
 | SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | Fail: B2, B3, B4 |
 | SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | Fail: B4 |
-| SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Fail: B4 |
-| SYS-5 | SYS-4 holds on the original code if reset lasts at least 3 edges. This pins the cause of B4 on reset length | Safety | A1-A4, longer reset | | Hold |
+| SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Before `start`: failed on the original code (B4), **proved** with SymbiYosys after the fix. After `start`: open |
+| SYS-5 | SYS-4 holds on the original code if reset lasts at least 3 edges. This pins the cause of B4 on reset length | Safety | A1-A4, longer reset | | Holds in a bounded check of 12 clock edges with SymbiYosys. With 1 or 2 edges it fails |
 | SYS-6 | `done` can go high after a kernel that loads, branches and stores | Cover | A1-A8 | | Reachable |
 
 ### Example kernels
@@ -192,7 +192,7 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 | B1 | `src/alu.sv:39` | **Fixed.** Confirmed in run 1, fix proved in run 2. The subtraction is unsigned, so "less than" is never true and "greater than" means "not equal". The bit order is also reversed from the ISA. `matmul` passes because the errors cancel | ALU-2, BR-1 |
 | B2 | `src/scheduler.sv:104` | **Fixed** by using thread 0. On the original code, `matadd` hung with 1, 2, 3, 5, 6 and 7 threads, and worked with 4 and 8. After the fix, all of 1 to 8 give correct results in simulation (`make test_thread_counts`). The original problem: the next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | SCH-4, CORE-6, SYS-2 |
 | B3 | `src/gpu.sv:115` | **Fixed.** The controller now ignores write requests when `WRITE_ENABLE` is 0. The original problem: the program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
-| B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
+| B4 | `src/gpu.sv:172` | **Fixed.** On the original code, SymbiYosys found a stray write to data memory after a reset of 1 or 2 edges, before the GPU was started. The registers on the memory path are now reset, and the cores get the reset directly. The original problem: cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
 | B5 | `src/scheduler.sv:79` | **Fixed.** With the original code, Verilator and Icarus Verilog leave the core stuck in `WAIT` after the first memory access when they read the file directly. The project's own tests use `sv2v`, which hides the bug. The original problem: `any_lsu_waiting` is declared with an initial value inside a clocked block. Under strict SystemVerilog rules it is set to 0 only once, so after one wait it stays 1 | SCH-3 |
 | B6 | `src/alu.sv:53` | **Fixed.** Confirmed in run 3, fix proved in run 4. `DIV` by zero is undefined in Verilog, but D3 now requires 255. This is a new requirement, not a mistake by the original author | ALU-1 |
 

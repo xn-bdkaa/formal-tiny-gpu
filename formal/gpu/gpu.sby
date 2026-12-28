@@ -1,0 +1,24 @@
+# Run with: make formal_gpu
+
+[tasks]
+reset_bmc
+reset_prove
+
+[options]
+reset_bmc: mode bmc
+reset_bmc: depth 12
+reset_prove: mode prove
+reset_prove: timeout 1200
+
+[engines]
+reset_bmc: smtbmc yices
+reset_prove: abc pdr
+
+[script]
+read -formal gpu.v
+read -formal gpu_reset_props.sv
+prep -flatten -top gpu_props
+
+[files]
+build/formal/gpu.v
+formal/gpu/gpu_reset_props.sv

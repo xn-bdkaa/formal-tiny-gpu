@@ -23,7 +23,7 @@ compile_%:
 # (needs sv2v, yosys, sby and yices)
 formal_%:
 	mkdir -p build/formal
-	sv2v -w build/formal/$*.v src/$*.sv
+	sv2v -w build/formal/$*.v src/*.sv
 	sby -f --prefix build/formal/$* formal/$*/$*.sby
 
 # TODO: Get gtkwave visualizaiton

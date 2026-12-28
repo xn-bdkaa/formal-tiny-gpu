@@ -170,16 +170,30 @@ module gpu #(
             for (j = 0; j < THREADS_PER_BLOCK; j = j + 1) begin
                 localparam lsu_index = i * THREADS_PER_BLOCK + j;
                 always @(posedge clk) begin 
-                    lsu_read_valid[lsu_index] <= core_lsu_read_valid[j];
-                    lsu_read_address[lsu_index] <= core_lsu_read_address[j];
+                    if (reset) begin
+                        // Without this, a value from before the reset could reach memory as a request
+                        lsu_read_valid[lsu_index] <= 0;
+                        lsu_read_address[lsu_index] <= 0;
 
-                    lsu_write_valid[lsu_index] <= core_lsu_write_valid[j];
-                    lsu_write_address[lsu_index] <= core_lsu_write_address[j];
-                    lsu_write_data[lsu_index] <= core_lsu_write_data[j];
-                    
-                    core_lsu_read_ready[j] <= lsu_read_ready[lsu_index];
-                    core_lsu_read_data[j] <= lsu_read_data[lsu_index];
-                    core_lsu_write_ready[j] <= lsu_write_ready[lsu_index];
+                        lsu_write_valid[lsu_index] <= 0;
+                        lsu_write_address[lsu_index] <= 0;
+                        lsu_write_data[lsu_index] <= 0;
+
+                        core_lsu_read_ready[j] <= 0;
+                        core_lsu_read_data[j] <= 0;
+                        core_lsu_write_ready[j] <= 0;
+                    end else begin
+                        lsu_read_valid[lsu_index] <= core_lsu_read_valid[j];
+                        lsu_read_address[lsu_index] <= core_lsu_read_address[j];
+
+                        lsu_write_valid[lsu_index] <= core_lsu_write_valid[j];
+                        lsu_write_address[lsu_index] <= core_lsu_write_address[j];
+                        lsu_write_data[lsu_index] <= core_lsu_write_data[j];
+
+                        core_lsu_read_ready[j] <= lsu_read_ready[lsu_index];
+                        core_lsu_read_data[j] <= lsu_read_data[lsu_index];
+                        core_lsu_write_ready[j] <= lsu_write_ready[lsu_index];
+                    end
                 end
             end
 
@@ -192,7 +206,7 @@ module gpu #(
                 .THREADS_PER_BLOCK(THREADS_PER_BLOCK)
             ) core_instance (
                 .clk(clk),
-                .reset(core_reset[i]),
+                .reset(reset || core_reset[i]), // core_reset alone would arrive one cycle late
                 .start(core_start[i]),
                 .done(core_done[i]),
                 .block_id(core_block_id[i]),
