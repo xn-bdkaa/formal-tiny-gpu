@@ -7,7 +7,7 @@ The project has two goals:
 1. **Verify a real design**, including finding and fixing its bugs.
 2. **Teach the method.** A reader who knows some Verilog but no formal verification should be able to follow each step.
 
-**Status:** step 1 is under way. The first run confirmed bug B1 (see [aristotle-log.md](aristotle-log.md)). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
+**Status:** step 1 is under way. Bug B1 was confirmed, fixed and the fix proved (see [aristotle-log.md](aristotle-log.md)). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
 
 ## 1. Background: testing and proving
 
@@ -163,11 +163,11 @@ These are small, need few assumptions, and are the best place to start reading.
 | ID | Module | Property | Expect |
 |---|---|---|---|
 | ALU-1 | `alu` | `ADD`, `SUB`, `MUL` and `DIV` match the ISA (D2, D3) | Fail: B6, for `DIV` by zero only |
-| ALU-2 | `alu` | `CMP` sets exactly one of N, Z, P, in the ISA's bit order (D1) | Fail: B1. "Exactly one" is **proved** (run 1), but the wrong flag is set |
+| ALU-2 | `alu` | `CMP` sets exactly one of N, Z, P, in the ISA's bit order (D1) | Failed on the original code: B1. **Proved** after the fix (run 2) |
 | ALU-3 | `alu` | The output changes only in `EXECUTE` or on reset | Hold |
 | PC-1 | `pc` | Next PC is the immediate if a branch matches NZP, otherwise PC + 1 (D6, D7) | Hold |
 | PC-2 | `pc` | NZP changes only on `CMP` or reset | Hold |
-| BR-1 | `alu` + `pc` + `decoder` | After `CMP Rs, Rt`, a `BRn` is taken exactly when `Rs < Rt`. Same for `BRz` and `BRp` | `BRn` and `BRp` **refuted**: B1. `BRz` **proved** (run 1) |
+| BR-1 | `alu` + `pc` + `decoder` | After `CMP Rs, Rt`, a `BRn` is taken exactly when `Rs < Rt`. Same for `BRz` and `BRp` | `BRn` and `BRp` refuted on the original code: B1 (run 1). All three **proved** after the fix (run 2) |
 | DEC-1 | `decoder` | Each opcode gives exactly the control signals its ISA row needs (D4) | Hold |
 | DEC-2 | `decoder` | Register, immediate and `nzp` fields match the ISA encoding | Hold |
 | REG-1 | `registers` | An instruction changes only `Rd`, and never R13 to R15 (D5) | Hold |
@@ -186,7 +186,7 @@ Found by reading the code. Each needs a counterexample or a simulation before we
 
 | ID | Location | Suspicion | Shown by |
 |---|---|---|---|
-| B1 | `src/alu.sv:39` | **Confirmed in run 1.** The subtraction is unsigned, so "less than" is never true and "greater than" means "not equal". The bit order is also reversed from the ISA. `matmul` passes because the errors cancel | ALU-2, BR-1 |
+| B1 | `src/alu.sv:39` | **Fixed.** Confirmed in run 1, fix proved in run 2. The subtraction is unsigned, so "less than" is never true and "greater than" means "not equal". The bit order is also reversed from the ISA. `matmul` passes because the errors cancel | ALU-2, BR-1 |
 | B2 | `src/scheduler.sv:104` | The next PC always comes from the last thread. If that thread is inactive its PC stays 0, so the core repeats instruction 0. Affects any `thread_count` that is not a multiple of 4 | CORE-6, SYS-2 |
 | B3 | `src/gpu.sv:115` | The program controller's write inputs are unconnected and `WRITE_ENABLE` is never used, so stray values could start a write and block fetches | MEM-5 |
 | B4 | `src/gpu.sv:172` | Cores are reset one cycle late and the registers on the memory path have no reset, so a short reset can let a stray request out | SYS-4, SYS-5 |
