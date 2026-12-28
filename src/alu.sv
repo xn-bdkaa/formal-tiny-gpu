@@ -35,8 +35,8 @@ module alu (
             // Calculate alu_out when core_state = EXECUTE
             if (core_state == 3'b101) begin 
                 if (decoded_alu_output_mux == 1) begin 
-                    // Set values to compare with NZP register in alu_out[2:0]
-                    alu_out_reg <= {5'b0, (rs - rt > 0), (rs - rt == 0), (rs - rt < 0)};
+                    // Set alu_out[2:0] to {N, Z, P}, in the same order as the nzp bits of BRnzp (unsigned comparison)
+                    alu_out_reg <= {5'b0, (rs < rt), (rs == rt), (rs > rt)};
                 end else begin 
                     // Execute the specified arithmetic instruction
                     case (decoded_alu_arithmetic_mux)
