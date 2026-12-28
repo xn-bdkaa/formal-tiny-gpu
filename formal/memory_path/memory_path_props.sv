@@ -97,6 +97,10 @@ module memory_path_props (
         && program_mem_read_data[15:12] >= 4'd7 && program_mem_read_data[15:12] <= 4'd8);
 `endif
 
+    // Proved in formal/dispatch (dsp4_idle), if the host follows its rules: when
+    // the dispatcher reports done, no core is running.
+    always @(posedge clk) if (past_valid && !reset && done) assume (core_start == 2'b00);
+
     // ---- LSU x -----------------------------------------------------------
     wire [2:0] stage = stage_all[x[2]*3 +: 3];
     wire [2:0] fetcher_x = fetcher_all[x[2]*3 +: 3];
@@ -167,6 +171,12 @@ module memory_path_props (
         if (rv0 && rr0 && ra0 == d_addr) mem2_load_value: assert (rd0 == d_value);
         // no old answer is left when a new request starts
         if ((rv0 || wv0) && times == 0) mem4_no_old_answer: assert (!rr0 && !wr0);
+
+        // SYS-3: when the GPU reports done, no request of x is open anywhere, so
+        // every write has been carried out
+        if (done) sys3_nothing_open: assert (!rv0 && !wv0 && !rv1 && !wv1 && reading == 0 && writing == 0);
+        // SYS-4: only a running STR of an active thread writes to memory
+        if (writing != 0) sys4_only_str: assert (str && stage == WAIT && x[1:0] < core_threads[x[2]*3 +: 3]);
 
         // Helper facts: where the request and the answer are
         inv_one_kind: assert (!(ldr && str) && !(rv0 && wv0) && !(rv1 && wv1));

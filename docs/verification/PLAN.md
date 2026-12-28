@@ -87,12 +87,24 @@ The main goal is that **the GPU does what the ISA says**. We state this with a *
 
 | ID | Property | Kind | Assumes | Source | Expect |
 |---|---|---|---|---|---|
-| SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | Fail: B1, B3, B4, B6 |
+| SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | Not proved as one statement. The parts are proved, see below |
 | SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | Fail: B2, B3, B4 |
-| SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | Fail: B4 |
-| SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Before `start`: failed on the original code (B4), **proved** with SymbiYosys after the fix. After `start`: open |
+| SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | Failed on the original code: B4. **Proved** with SymbiYosys after the fix (DSP-4 and the memory path) |
+| SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Failed on the original code: B4. **Proved** with SymbiYosys after the fix, before and after `start` |
 | SYS-5 | SYS-4 holds on the original code if reset lasts at least 3 edges. This pins the cause of B4 on reset length | Safety | A1-A4, longer reset | | Holds in a bounded check of 12 clock edges with SymbiYosys. With 1 or 2 edges it fails |
-| SYS-6 | `done` can go high after a kernel that loads, branches and stores | Cover | A1-A8 | | Reachable |
+| SYS-6 | `done` can go high after a kernel that loads, branches and stores | Cover | A1-A8 | | Reached: the `matmul` simulation loads, branches, stores and finishes |
+
+### How close are we to SYS-1?
+
+SYS-1 says that the whole GPU does what the ISA says. We have proved the parts, and the argument that joins them is on paper only:
+
+1. Every block runs exactly once, with the right threads (DSP-1 to DSP-4).
+2. Each core executes its block exactly like the ISA model, if memory answers correctly (CORE-1 to CORE-4).
+3. Memory answers correctly: each request is carried out exactly once, at the right address, and the answer returns to the thread that asked (MEM-1 to MEM-5).
+4. When `done` rises, nothing is still open (SYS-3).
+5. If threads do not race (A8), the order in which different threads reach memory does not change the result. **This step is not checked by any tool.**
+
+So SYS-1 follows if step 5 and the joining argument are right. A single machine-checked proof of SYS-1 would need a model of the whole GPU and of race freedom.
 
 ### Example kernels
 
@@ -100,7 +112,7 @@ These use a fixed program with arbitrary data. They are easier than SYS-1 and ex
 
 | ID | Property | Assumes | Expect |
 |---|---|---|---|
-| KRN-1 | `matadd` finishes with `C[i] = A[i] + B[i]` (mod 256) for **all** A and B | A1-A5 | Hold once B3 and B4 are fixed |
+| KRN-1 | `matadd` finishes with `C[i] = A[i] + B[i]` (mod 256) for **all** A and B | A1-A5 | **Proved** with SymbiYosys on the whole GPU, with the memory timing of the tests (one clock edge) |
 | KRN-2 | `matmul` finishes with `C = A × B` (mod 256) for **all** A and B | A1-A5 | Hold once B3 and B4 are fixed, but only because two errors cancel (B1) |
 
 ## 5. Level 1: subsystems
