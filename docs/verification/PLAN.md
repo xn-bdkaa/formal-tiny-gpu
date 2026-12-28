@@ -1,4 +1,4 @@
-# tiny-gpu verification plan
+# formal-tiny-gpu verification plan
 
 This plan lists what we want to prove about tiny-gpu, starting with the whole GPU and working down to single modules. We use [Aristotle](https://docs.harmonic.fun/hardware/verilog.md), which states properties of the Verilog and either proves them or finds a counterexample.
 
@@ -26,7 +26,7 @@ Covers matter because a proof can be true for an empty reason. If our assumption
 
 ## 2. What is the specification?
 
-The specification is the README, including the ISA table and diagrams. **The Verilog is never the specification.** If we derived properties from the code, we would only prove that the code does what it does.
+The specification is the original tiny-gpu README (the second part of [our README](../../README.md)), including the ISA table and diagrams. **The Verilog is never the specification.** If we derived properties from the code, we would only prove that the code does what it does.
 
 When sources disagree, the higher one wins:
 

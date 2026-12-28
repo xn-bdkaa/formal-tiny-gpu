@@ -1,3 +1,67 @@
+# formal-tiny-gpu
+
+Formal verification of [tiny-gpu](https://github.com/adam-maj/tiny-gpu), a minimal educational GPU in Verilog by Adam Majmudar.
+
+Tests check some inputs. A proof checks all of them. This project uses proofs to find bugs in a real design, fix them, and show that the fixes work. It is also meant for learning, so it records the reasoning, the mistakes and the limits, not only the results.
+
+**This is work in progress.** Only part of the GPU has been verified so far.
+
+## Results so far
+
+| Part | What is proved | Tool |
+|---|---|---|
+| ALU | Arithmetic and `CMP` match the ISA for all inputs | Aristotle |
+| PC | Branches follow the latest `CMP`, for all 8 conditions. Other instructions except `RET` go to PC + 1 | Aristotle |
+| Decoder | Correct control signals for all 65,536 possible instructions | Aristotle |
+| Scheduler | Stages run in order. The core never leaves `WAIT` too early and never gets stuck there | SymbiYosys |
+
+**Changed in the design:**
+
+- **`CMP` was wrong.** It never reported "less than", and its flags were in a different order than branches expect. As a result, `BRn` branched whenever two values differed, and `BRp` never branched. The original `matmul` test passed anyway, because the two errors cancelled out in its loop.
+- **Division by zero returned an undefined value.** It now returns 255. This is a new requirement, not a mistake in the original design.
+
+**Not verified yet:** the registers, LSU, fetcher, device control register, dispatcher, memory controllers, the complete core and the whole GPU. The proofs for the ALU, PC and decoder assume how the rest of the GPU drives them. There are also open suspicions, such as kernels hanging when the number of threads is not a multiple of 4.
+
+**Read more:**
+
+- [Verification plan](docs/verification/PLAN.md): the specification, assumptions, properties and suspected bugs
+- [Aristotle log](docs/verification/aristotle-log.md): every prompt, prediction and result
+- [Scheduler properties](formal/scheduler/scheduler_props.sv): run them with `make formal_scheduler` (needs `sv2v`, `yosys`, `sby` and `yices`)
+
+## Who did what
+
+Much of this work was done with AI tools.
+
+**Me:**
+
+- Chose the project, its goals and the overall direction
+- Made the 12 design decisions where the original README is silent, such as unsigned `CMP` and 255 for division by zero. The options were prepared by LLM agent
+- Decided to use the suspected `CMP` bug as a blind test of Aristotle
+- Approved both code changes and each Aristotle run
+- Worked out by hand that fixing only half of the `CMP` bug would break `matmul`, which a simulation then confirmed
+- Drafted the idea behind the scheduler's "never get stuck in `WAIT`" property, which LLM agent then made precise
+
+**LLM agent:**
+
+- Read the Verilog and found the suspected bugs
+- Wrote the verification plan, the prompts for Aristotle, and the final wording of all properties so far
+- Wrote both fixes in the ALU, the SymbiYosys setup and the SystemVerilog properties
+- Ran the simulations, and planted bugs to test the scheduler properties
+- Wrote the documentation, including this section
+
+**[Aristotle](https://aristotle.harmonic.fun) (Harmonic's AI verification agent):**
+
+- Turned the English properties into formal statements in Lean, and proved or disproved them
+- Found both `CMP` errors without being told that we suspected them
+
+**Next:** I am working through the LSU, with the aim of writing its properties myself. This section will be updated as the work goes on.
+
+---
+
+# The original tiny-gpu README
+
+Everything below was written by the author of tiny-gpu. From here on, "I" refers to the original author. It is unchanged and serves as the specification for this project.
+
 # tiny-gpu
 
 A minimal GPU implementation in Verilog optimized for learning about how GPUs work from the ground up.
