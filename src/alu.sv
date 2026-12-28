@@ -50,7 +50,8 @@ module alu (
                             alu_out_reg <= rs * rt;
                         end
                         DIV: begin 
-                            alu_out_reg <= rs / rt;
+                            // Division by zero is undefined in Verilog, so return 255 explicitly
+                            alu_out_reg <= (rt == 0) ? 8'd255 : rs / rt;
                         end
                     endcase
                 end
