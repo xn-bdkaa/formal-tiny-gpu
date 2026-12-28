@@ -435,3 +435,111 @@ We answered "Yes, the statements match", after reading Aristotle's description o
 **What this changes.** The ALU runs assumed that `rs` and `rt` stay stable while an instruction uses them. Property 7 now proves it.
 
 **What this result does not cover:** property 12 still assumes that program memory returns the right data for each address, and property 15 that it eventually answers.
+
+## Run 6: does everything eventually finish?
+
+- **Started:** 2026-12-29, in the same project as runs 1 to 5
+- **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
+- **Code:** the whole design, with bugs B1 to B6 fixed
+- **Plan items:** DSP-5, MEM-6, CORE-5
+- **Status:** complete. 6 properties proved, 2 refuted
+
+**Purpose.** Prove liveness. SymbiYosys proves well that nothing bad happens, but "the kernel eventually finishes" is a different kind of claim.
+
+**Predictions, made before the run:** B1 is refuted in both configurations, because low-numbered consumers have priority and can starve the others. Everything else is proved.
+
+### Prompt
+
+```text
+We uploaded the whole current design, src/*.sv. Compared with the files you have, we fixed several bugs ourselves. This run is about LIVENESS: things that must eventually happen. We proved the safety properties of these modules with a model checker, so please do not spend effort on separate safety properties; prove safety facts only as lemmas.
+
+Do not modify src/*.sv and do not create fixed copies. The specification is the documentation and the decisions below, not the Verilog. If they disagree, report a refuted property; do not weaken it.
+
+The project owner is away, so please do not wait for answers. If a statement can be read in two ways, choose the reading that makes the property stronger, write down which one you chose, and go on.
+
+Common setting: one fair clock (it rises infinitely often). reset is high at one rising edge r and low at every later step. Registers may hold any value before r. "Eventually" means at some later step.
+
+PART A. src/dispatch.sv, with NUM_CORES = 2 and THREADS_PER_BLOCK = 4, as its own top.
+Environment: from some step after r on, start is high forever; thread_count never changes from the first step with start = 1 on. For each core i, whenever core_start[i] = 1, eventually core_done[i] = 1 at a rising edge, or core_start[i] = 0. Nothing else is assumed about core_done.
+A1. For every thread_count from 0 to 255, done eventually becomes 1 and then stays 1 forever.
+
+PART B. src/controller.sv as its own top, in two configurations:
+  data: ADDR_BITS = 8, DATA_BITS = 8, NUM_CONSUMERS = 8, NUM_CHANNELS = 4, WRITE_ENABLE = 1
+  program: ADDR_BITS = 8, DATA_BITS = 16, NUM_CONSUMERS = 2, NUM_CHANNELS = 1, WRITE_ENABLE = 0 (ignore the write inputs)
+Environment, "well-behaved consumers": a consumer never has read_valid and write_valid high together; once a valid is high it stays high with the same address and data until a rising edge where the matching ready is 1; after that it eventually becomes low. In the program configuration only reads matter.
+Environment, "memory answers": whenever mem_read_valid[i] = 1, eventually mem_read_ready[i] = 1 at a rising edge while mem_read_valid[i] = 1; the same for writes.
+B1. Every request is eventually answered: whenever consumer_read_valid[c] = 1 (or consumer_write_valid[c] = 1), the matching ready is eventually 1. Check each configuration separately. Consumers may make new requests as often as they like, so low-numbered consumers may be able to starve a high-numbered one. If so, refute it with a concrete repeating pattern.
+B2. The same, with one more assumption: from some step on, no consumer other than c starts a new request. Check each configuration separately.
+
+PART C. src/core.sv with all its submodules and default parameters, as its own top.
+Environment: start is low until some step after r and then high forever; from that step on, block_id and thread_count do not change and thread_count is 1, 2, 3 or 4. Program memory answers: whenever program_mem_read_valid = 1, eventually program_mem_read_ready = 1 at a rising edge. Data memory answers every thread in the same way, for reads and for writes. The data that memory returns is arbitrary.
+core_state: IDLE = 0, FETCH = 1, DECODE = 2, REQUEST = 3, WAIT = 4, EXECUTE = 5, UPDATE = 6, DONE = 7.
+C1. After start goes high, the core eventually enters FETCH.
+C2. Every instruction completes: whenever core_state = FETCH, eventually core_state = UPDATE.
+C3. If the instruction in UPDATE is RET (opcode 1111 in bits [15:12] of the last instruction that program memory returned), the core eventually has done = 1 and keeps it forever. If it is not RET, core_state is eventually FETCH again.
+
+Keep each item, and each configuration in part B, as a separate, clearly named property. For each refuted one, give a concrete counterexample, with a testbench and VCD waveform if possible. State any assumption you add, and say if any property holds only vacuously. If you run short of time, finish part A first, then C, then B.
+```
+
+### Result
+
+**6 properties proved, 2 refuted. Every prediction was right.**
+
+| Property | Result |
+|---|---|
+| A1. The dispatcher eventually reports `done`, for any thread count | Proved |
+| B1. Every memory request is eventually answered, however often others ask | **Refuted**, in both configurations |
+| B2. The same, if the other consumers stop asking | Proved, in both configurations |
+| C1. The core starts fetching | Proved |
+| C2. Every instruction completes | Proved |
+| C3. After `RET` the core is done. After anything else it fetches again | Proved |
+
+**Counterexample for B1.** An idle channel always looks for requests starting at consumer 0. In the program configuration, consumer 0 asks again right after every answer, so consumer 1 waits forever. In the data configuration, consumers 0 to 3 keep all four channels busy, and consumer 7 waits forever. The pattern repeats every 4 clock edges.
+
+**Is this a bug?** Not necessarily. The module alone is unfair, but in the GPU a thread cannot ask again until its core has finished the instruction. Run 7 checks whether starvation can really happen there.
+
+**Lesson:** this is why assumptions about the surroundings matter in both directions. A module can fail alone and still be fine where it is used.
+
+**Readings chosen by Aristotle.** Nobody was available for questions during this run, so we asked it to choose the stricter reading each time and to note it. It did so for five points, all listed in the project.
+
+**Vacuity.** For every proved property, Aristotle gave an infinite run that meets all assumptions.
+
+## Run 7: does the whole GPU always finish?
+
+- **Started:** 2026-12-29, in the same project as runs 1 to 6
+- **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
+- **Code:** the whole design, as in run 6
+- **Plan items:** MEM-7, SYS-2
+- **Status:** running
+
+**Purpose.** Prove liveness of the whole GPU, and find out whether the starvation from run 6 can happen in practice.
+
+**Question from Aristotle, from the end of run 6:** should it fix the priorities in the controller, for example with round-robin? We answered no for now. This run shows whether a change is needed.
+
+**Predictions, made before the run:** all five properties are proved.
+
+### Prompt
+
+```text
+Answer to your open question: leave src/controller.sv as it is. First we want to know whether the starvation can happen inside the real GPU. src/*.sv is unchanged since the last run. Do not modify it and do not create fixed copies.
+
+The project owner is away, so please do not wait for answers. If a statement can be read in two ways, choose the reading that makes the property stronger, write down which one you chose, and go on.
+
+This run is about liveness of the WHOLE GPU: src/gpu.sv with all its submodules and default parameters (2 cores, 4 threads per block, 4 data memory channels, 1 program memory channel), as its own top. Reuse your results about dispatch, controller and core from the last run as lemmas where you can.
+
+ENVIRONMENT, for all properties. One fair clock. reset is high at one rising edge r and low at every later step. Registers may hold any value before r. start is low from r until some step s0 > r and high at every step from s0 on. device_control_write_enable is 0 from s0 on, so the thread count does not change any more; before s0 the device control inputs are arbitrary, so any thread count from 0 to 255 is possible. Memory answers: whenever program_mem_read_valid[i] = 1, eventually program_mem_read_ready[i] = 1 at a rising edge while the valid is still 1; the same for data_mem_read_valid[i] and data_mem_write_valid[i] with their readies. The data that memory returns is arbitrary unless a property says otherwise.
+
+core_state: IDLE = 0, FETCH = 1, DECODE = 2, REQUEST = 3, WAIT = 4, EXECUTE = 5, UPDATE = 6, DONE = 7. RET is opcode 1111 and BRnzp is opcode 0001 in instruction bits [15:12].
+
+G1. No fetcher starves: whenever fetcher_read_valid[c] = 1 for core c after r, eventually fetcher_read_ready[c] = 1.
+G2. No LSU starves: whenever lsu_read_valid[k] = 1 after r, for one of the 8 LSUs k, eventually lsu_read_ready[k] = 1; the same for lsu_write_valid[k] and lsu_write_ready[k]. Why we expect this to hold although the controller alone can starve a consumer: an LSU that got its answer cannot make a new request until its core has finished the instruction and fetched the next one.
+G3. Every instruction of every core completes: whenever core_state of a core is FETCH after r, it is eventually UPDATE.
+G4. Straight-line programs always finish: assume program memory is a fixed function M from addresses to instructions, so every answered request returns M(address); that no address holds a BRnzp; and that at least one address holds a RET. Then done eventually becomes 1 and stays 1.
+G5. Every kernel whose program ends finishes: assume, instead of the assumptions in G4, that no core runs forever inside one block. Precisely: for each core, whenever it is in UPDATE with an instruction that is not RET, it is at some later step in UPDATE with a RET. Then done eventually becomes 1 and stays 1.
+
+Keep each item as a separate, clearly named property. For each refuted one, give a concrete counterexample, with a testbench and VCD waveform if possible. State any assumption you add, and say if any property holds only vacuously. If you run short of time, do G1, G2 and G3 first, then G5, then G4.
+```
+
+### Result
+
+Pending.

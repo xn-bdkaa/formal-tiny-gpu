@@ -140,7 +140,7 @@ The predictions below assume every register starts in its reset state. B4 is abo
 | DSP-2 | Every block gets 4 threads, except the last, which gets the remainder. The total is `thread_count` | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
 | DSP-3 | A core gets a new block only after finishing its last one and being reset | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
 | DSP-4 | `done` rises only when all issued blocks have finished, and then stays high | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
-| DSP-5 | If every core eventually finishes its block, `done` eventually rises | Liveness | Hold |
+| DSP-5 | If every core eventually finishes its block, `done` eventually rises | Liveness | **Proved** (run 6) |
 
 ### 5.2 Memory path (`controller.sv` and the registers in `gpu.sv`)
 
@@ -151,7 +151,7 @@ The predictions below assume every register starts in its reset state. B4 is abo
 | MEM-3 | Each request causes exactly one memory transaction: none lost, none repeated | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
 | MEM-4 | An LSU or fetcher never mistakes an old `ready` for the answer to a new request | Safety | **Proved** with SymbiYosys on the whole GPU, for both the data and the program memory path |
 | MEM-5 | The program memory controller never starts a write | Safety | Failed on the original code: B3. **Proved** with SymbiYosys after the fix |
-| MEM-6 | Every request is eventually served, for any well-behaved consumers | Liveness | Fail: low-numbered consumers have priority and can starve the rest |
+| MEM-6 | Every request is eventually served, for any well-behaved consumers | Liveness | **Refuted** (run 6), as expected: low-numbered consumers have priority and can starve the rest |
 | MEM-7 | Every request is eventually served inside the real GPU, where threads wait for each other | Liveness | Hold once B3 is fixed |
 
 MEM-6 and MEM-7 show why context matters: a module can be unfair alone and still be safe where it is used.
@@ -164,7 +164,7 @@ MEM-6 and MEM-7 show why context matters: a module can be unfair alone and still
 | CORE-2 | `LDR` and `STR` make one correct request per active thread. Other instructions make none | Safety | **Proved** with SymbiYosys against a reference model of the ISA, for all 4 threads, any program and any memory timing. Assumes A6 and the dispatcher rules (DSP-2, DSP-3) |
 | CORE-3 | Inactive threads never access memory | Safety | **Proved** with SymbiYosys against a reference model of the ISA, for all 4 threads, any program and any memory timing. Assumes A6 and the dispatcher rules (DSP-2, DSP-3) |
 | CORE-4 | At the first instruction, R13, R14 and R15 hold the block ID, block size and thread ID | Safety | **Proved** with SymbiYosys against a reference model of the ISA, for all 4 threads, any program and any memory timing. Assumes A6 and the dispatcher rules (DSP-2, DSP-3) |
-| CORE-5 | If memory answers, every instruction eventually completes | Liveness | Hold, now that B5 is fixed |
+| CORE-5 | If memory answers, every instruction eventually completes | Liveness | **Proved** (run 6) |
 | CORE-6 | With fewer than 4 active threads, the core still moves to the next instruction | Safety | **Proved** as part of CORE-1. Failed on the original code: B2 |
 
 CORE-1 is the key step. Once one instruction is correct, induction extends the result to whole programs.
