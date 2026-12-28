@@ -7,7 +7,7 @@ The project has two goals:
 1. **Verify a real design**, including finding and fixing its bugs.
 2. **Teach the method.** A reader who knows some Verilog but no formal verification should be able to follow each step.
 
-**Status:** step 1 is done. In step 2, the scheduler is done. Bug B1 was confirmed, fixed and the fix proved (see [aristotle-log.md](aristotle-log.md)). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
+**Status:** step 1 is done. In step 2, everything except the LSU is done. In steps 3 and 4, the safety properties of the core, dispatcher and memory path are done. Bugs B1 to B6 are fixed (see section 7). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
 
 ## 1. Background: testing and proving
 
@@ -137,7 +137,7 @@ The predictions below assume every register starts in its reset state. B4 is abo
 | MEM-1 | Two channels never serve the same consumer at once | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
 | MEM-2 | Each answer goes to the consumer that asked, with the data for its address | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
 | MEM-3 | Each request causes exactly one memory transaction: none lost, none repeated | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
-| MEM-4 | An LSU or fetcher never mistakes an old `ready` for the answer to a new request | Safety | Hold |
+| MEM-4 | An LSU or fetcher never mistakes an old `ready` for the answer to a new request | Safety | **Proved** with SymbiYosys on the whole GPU, for both the data and the program memory path |
 | MEM-5 | The program memory controller never starts a write | Safety | Failed on the original code: B3. **Proved** with SymbiYosys after the fix |
 | MEM-6 | Every request is eventually served, for any well-behaved consumers | Liveness | Fail: low-numbered consumers have priority and can starve the rest |
 | MEM-7 | Every request is eventually served inside the real GPU, where threads wait for each other | Liveness | Hold once B3 is fixed |
@@ -174,16 +174,16 @@ These are small, need few assumptions, and are the best place to start reading.
 | BR-1 | `alu` + `pc` + `decoder` | After `CMP Rs, Rt`, a `BRn` is taken exactly when `Rs < Rt`. Same for `BRz` and `BRp` | `BRn` and `BRp` refuted on the original code: B1 (run 1). All three **proved** after the fix (run 2) |
 | DEC-1 | `decoder` | Each opcode gives exactly the control signals its ISA row needs (D4) | **Proved** (run 3) |
 | DEC-2 | `decoder` | Register, immediate and `nzp` fields match the ISA encoding | **Proved** (run 3) |
-| REG-1 | `registers` | An instruction changes only `Rd`, and never R13 to R15 (D5) | Hold |
-| REG-2 | `registers` | A read returns the last value written | Hold |
+| REG-1 | `registers` | An instruction changes only `Rd`, and never R13 to R15 (D5) | **Proved** (run 5) |
+| REG-2 | `registers` | A read returns the last value written | **Proved** (run 5) |
 | LSU-1 | `lsu` | Once `valid` rises, it and the address and data stay stable until `ready` | Hold |
 | LSU-2 | `lsu` | Each `LDR` or `STR` makes one request, and `LDR` returns the data received | Hold |
-| FET-1 | `fetcher` | The fetched instruction is the one stored at the current PC | Hold |
+| FET-1 | `fetcher` | The fetched instruction is the one stored at the current PC | **Proved** (run 5), and for the whole path to memory with SymbiYosys |
 | SCH-1 | `scheduler` | Stages run in the README's order, with no skips | **Proved** with SymbiYosys |
 | SCH-2 | `scheduler` | It never leaves `WAIT` while an LSU is busy | **Proved** with SymbiYosys |
 | SCH-3 | `scheduler` | It leaves `WAIT` once all LSUs are finished | **Proved** with SymbiYosys, in a stronger form: it leaves at the first clock edge where all LSUs are finished |
 | SCH-4 | `scheduler` | After an instruction that is not `RET`, the core goes to the `next_pc` of every active thread (D13). Assumes 1 to 4 active threads that agree | Failed on the original code: B2. **Proved** with SymbiYosys after the fix |
-| DCR-1 | `dcr` | `thread_count` is the last value written, or 0 after reset | Hold |
+| DCR-1 | `dcr` | `thread_count` is the last value written, or 0 after reset | **Proved** (run 5) |
 
 ## 7. Suspected bugs
 

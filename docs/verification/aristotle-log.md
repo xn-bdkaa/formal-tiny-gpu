@@ -367,7 +367,7 @@ Keep the earlier results on record as results for the old code. If anything is r
 - **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
 - **Code:** `src/registers.sv`, `src/fetcher.sv` and `src/dcr.sv`, after removing an extra comma from the port lists of the last two
 - **Plan items:** REG-1, REG-2, FET-1, DCR-1
-- **Status:** running
+- **Status:** complete. All 16 properties proved
 
 **Purpose.** Finish step 2 of the plan, except for the LSU, which is verified by hand. Property 7 also proves something the ALU runs only assumed: that `rs` and `rt` stay stable while an instruction uses them.
 
@@ -422,4 +422,16 @@ We answered "Yes, the statements match", after reading Aristotle's description o
 
 ### Result
 
-Pending.
+**All 16 properties are proved, as predicted.** Aristotle found no defects.
+
+| # | Module | Result |
+|---|---|---|
+| 1-7 | Registers, for thread IDs 0 to 3 | Proved |
+| 8-15 | Fetcher, including liveness (15) | Proved |
+| 16 | Device control register | Proved |
+
+**Vacuity.** For every property, Aristotle gave a concrete run of the design that meets all its assumptions.
+
+**What this changes.** The ALU runs assumed that `rs` and `rt` stay stable while an instruction uses them. Property 7 now proves it.
+
+**What this result does not cover:** property 12 still assumes that program memory returns the right data for each address, and property 15 that it eventually answers.
