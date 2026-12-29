@@ -644,3 +644,58 @@ The smaller steps T1 to T3 were not needed.
 **Simulation by Aristotle.** Besides the proof, it ran 480,000 random kernels without finding a mismatch. All 10 deliberately broken copies of the design were caught.
 
 **What this result rests on:** Aristotle's translation of the Verilog into its formal model, and Lean itself. It covers the default setup only (2 cores, 4 threads per block, 4 data channels). It says nothing about timing, power or the physical chip.
+
+## Run 9: a second opinion on the dispatcher and the memory controllers
+
+- **Started:** 2026-12-29, in the same project as runs 1 to 8
+- **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
+- **Code:** the whole design, as in runs 6 to 8
+- **Plan items:** DSP-1 to DSP-4, MEM-1 to MEM-3, MEM-5
+- **Status:** running
+
+**Purpose.** SymbiYosys already proved these properties. Here Aristotle checks the same ones, so that we can compare two independent tools. The assumptions are the same as in `formal/dispatch` and `formal/controller`.
+
+**Not a blind test.** The prompt for run 6 mentioned that we had proved the safety properties of these modules with a model checker. The prompt for this run does not give any results.
+
+**Predictions, made before the run:** all properties are proved, as with SymbiYosys. If a result differs, then the two statements differ, or one of the tools is wrong.
+
+### Prompt
+
+```text
+This run is about SAFETY properties of two modules on their own: src/dispatch.sv and src/controller.sv. src/*.sv is unchanged since the last run. Do not modify it and do not create fixed copies.
+
+We want to compare your results with those of a different tool, so please state exactly the properties below, one by one, even where they follow from the whole-GPU result. Please prove them for these modules directly. The specification is the text below, not the Verilog. If they disagree, report a refuted property; do not weaken it.
+
+If something can be read in two ways, choose the reading that makes the property stronger, write down which one you chose, and go on.
+
+Common setting: one free clock. "After a reset" means at any step after a rising edge with reset = 1, as long as reset has been low since. Registers may hold any value before the first reset. Resets may happen again at any time.
+
+PART A. src/dispatch.sv as its own top, NUM_CORES = 2, THREADS_PER_BLOCK = 4.
+Environment, after each reset: once start is 1 it stays 1, and thread_count does not change from the first step with start = 1 on. core_done is completely free: a core may report done at any time, or never.
+Let total = thread_count / 4, rounded up. Core i is "given a block" at a rising edge if core_start[i] is 0 before the edge and 1 right after it. The block is core_block_id[i] and its size is core_thread_count[i], both right after the edge. A block "finishes" at a rising edge where core_start[i] = 1 and core_done[i] = 1.
+A1. Only blocks 0 to total - 1 are ever given to a core.
+A2. No block is given out twice between two resets, also not to both cores at the same edge.
+A3. Every given block has size 4, except block total - 1, which has size thread_count - 4 * (total - 1).
+A4. Whenever core_start[i] = 1, core_thread_count[i] is 1, 2, 3 or 4.
+A5. While core_start[i] = 1 and core_done[i] = 0 at a rising edge, right after that edge core_start[i], core_block_id[i] and core_thread_count[i] are unchanged and core_reset[i] is 0.
+A6. Right after an edge where a block finishes on core i, core_start[i] = 0 and core_reset[i] = 1; and whenever a core is given a block, its core_reset was 1 just before that edge.
+A7. Whenever done = 1, every block 0 to total - 1 has been given out and has finished, and core_start is 0 for both cores.
+A8. Once done = 1, it stays 1 until the next reset.
+
+PART B. src/controller.sv as its own top, in two configurations. State every property for both where it applies.
+  data: ADDR_BITS = 8, DATA_BITS = 8, NUM_CONSUMERS = 8, NUM_CHANNELS = 4, WRITE_ENABLE = 1
+  program: ADDR_BITS = 8, DATA_BITS = 16, NUM_CONSUMERS = 2, NUM_CHANNELS = 1, WRITE_ENABLE = 0
+Environment, after each reset: a consumer never has read_valid and write_valid high together (data configuration only); once a valid is high it stays high, with the same address and write data, until a rising edge where the matching ready is 1; while a read_valid stays high its address does not change. In the program configuration the write inputs are completely free. Memory may answer at any time, or never: mem_read_ready, mem_read_data and mem_write_ready are free unless a property says otherwise.
+A channel "works for" consumer c from the edge where it accepts a request of c until it is idle again.
+B1. Two different channels never work for the same consumer at the same time.
+B2. While mem_read_valid[i] = 1, the channel works for a consumer c with consumer_read_valid[c] = 1, and mem_read_address[i] is that consumer's address. The same for writes, including the write data.
+B3. Assume that memory is a fixed function M during the property: whenever mem_read_valid[i] = 1 and mem_read_ready[i] = 1 at a rising edge, mem_read_data[i] = M(mem_read_address[i]). Then whenever consumer_read_ready[c] = 1 and consumer_read_valid[c] = 1, consumer_read_data[c] = M(consumer_read_address[c]).
+B4. Exactly once: for one request of consumer c, meaning one uninterrupted period with its valid high, there is at most one edge at which memory carries out a transaction for it (valid and ready both 1 on the channel that works for c); and when consumer c sees ready = 1 while its valid is still 1, exactly one such edge has happened since the request started.
+B5. In the program configuration, mem_write_valid is never 1 after a reset, whatever the write inputs do.
+
+Keep each item, and each configuration, as a separate, clearly named property. For each refuted one, give a concrete counterexample, with a testbench and VCD waveform if possible. State any assumption you add, and say if any property holds only vacuously.
+```
+
+### Result
+
+Pending.
