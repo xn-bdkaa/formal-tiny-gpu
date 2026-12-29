@@ -7,7 +7,7 @@ The project has two goals:
 1. **Verify a real design**, including finding and fixing its bugs.
 2. **Teach the method.** A reader who knows some Verilog but no formal verification should be able to follow each step.
 
-**Status:** step 1 is done. In step 2, everything except the LSU is done. In steps 3 and 4, the safety properties of the core, dispatcher and memory path are done. Bugs B1 to B6 are fixed (see section 7). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
+**Status:** everything is done except the LSU on its own (LSU-1, LSU-2) and SYS-1 as one single statement. Bugs B1 to B6 are fixed (see section 7). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
 
 ## 1. Background: testing and proving
 
@@ -88,7 +88,7 @@ The main goal is that **the GPU does what the ISA says**. We state this with a *
 | ID | Property | Kind | Assumes | Source | Expect |
 |---|---|---|---|---|---|
 | SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | Not proved as one statement. The parts are proved, see below |
-| SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | Fail: B2, B3, B4 |
+| SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | Failed on the original code: B2, B3, B4. **Proved** after the fixes (run 7) |
 | SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | Failed on the original code: B4. **Proved** with SymbiYosys after the fix (DSP-4 and the memory path) |
 | SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Failed on the original code: B4. **Proved** with SymbiYosys after the fix, before and after `start` |
 | SYS-5 | SYS-4 holds on the original code if reset lasts at least 3 edges. This pins the cause of B4 on reset length | Safety | A1-A4, longer reset | | Holds in a bounded check of 12 clock edges with SymbiYosys. With 1 or 2 edges it fails |
@@ -154,7 +154,7 @@ The predictions below assume every register starts in its reset state. B4 is abo
 | MEM-4 | An LSU or fetcher never mistakes an old `ready` for the answer to a new request | Safety | **Proved** with SymbiYosys on the whole GPU, for both the data and the program memory path |
 | MEM-5 | The program memory controller never starts a write | Safety | Failed on the original code: B3. **Proved** with SymbiYosys after the fix |
 | MEM-6 | Every request is eventually served, for any well-behaved consumers | Liveness | **Refuted** (run 6), as expected: low-numbered consumers have priority and can starve the rest |
-| MEM-7 | Every request is eventually served inside the real GPU, where threads wait for each other | Liveness | Hold once B3 is fixed |
+| MEM-7 | Every request is eventually served inside the real GPU, where threads wait for each other | Liveness | **Proved** (run 7) |
 
 MEM-6 and MEM-7 show why context matters: a module can be unfair alone and still be safe where it is used.
 

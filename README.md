@@ -18,7 +18,7 @@ Tests check some inputs. A proof checks all of them. This project uses proofs to
 | Dispatcher | Every block runs exactly once, with the right number of threads. `done` rises only when all blocks have finished | SymbiYosys |
 | Memory controllers | Every request is carried out exactly once, and the answer goes to the thread that asked | SymbiYosys |
 | Core | Every thread behaves exactly like a small reference model of the ISA, for any program | SymbiYosys |
-| Whole GPU | Memory answers never get mixed up. When `done` rises, all writes are finished | SymbiYosys |
+| Whole GPU | Memory answers never get mixed up. When `done` rises, all writes are finished. Every kernel whose program ends does finish, if memory answers | SymbiYosys, Aristotle |
 | Example kernels | `matadd` and `matmul` give the right result for all possible matrices | SymbiYosys |
 
 **Bugs found and fixed:**
@@ -34,7 +34,6 @@ One more change is a new requirement, not a bug: **division by zero** returned a
 **Not proved yet:**
 
 - The LSU on its own. Its behaviour inside the core is covered by the core proof.
-- That the whole GPU always finishes.
 - The whole GPU against the ISA as one single statement. The parts are proved, but the argument that joins them is only on paper. The [plan](docs/verification/PLAN.md) explains it.
 
 All results hold for the default setup (2 cores, 4 threads per block, 4 data channels) and under the assumptions in the plan. For example, all threads in a block must take the same branches.

@@ -510,7 +510,7 @@ Keep each item, and each configuration in part B, as a separate, clearly named p
 - **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
 - **Code:** the whole design, as in run 6
 - **Plan items:** MEM-7, SYS-2
-- **Status:** running
+- **Status:** complete. All 5 properties proved
 
 **Purpose.** Prove liveness of the whole GPU, and find out whether the starvation from run 6 can happen in practice.
 
@@ -542,4 +542,20 @@ Keep each item as a separate, clearly named property. For each refuted one, give
 
 ### Result
 
-Pending.
+**All 5 properties are proved, as predicted.** They hold for the whole GPU, any thread count from 0 to 255 and any data in memory, if memory answers every request.
+
+| Property | Result |
+|---|---|
+| G1. No fetcher starves | Proved |
+| G2. No LSU starves | Proved |
+| G3. Every instruction of every core completes | Proved |
+| G4. Programs without branches always finish | Proved |
+| G5. Every kernel whose program ends finishes | Proved |
+
+**What this means for run 6.** The memory controller alone can starve a consumer, but in the GPU this cannot happen. We leave the controller as it is.
+
+**The limit of G5.** It assumes that the program itself ends, meaning that every block reaches `RET`. A program with an endless loop runs forever, as it should.
+
+**Readings chosen by Aristotle.** As in run 6, it chose the stricter reading where the prompt left room, and listed each choice in the project.
+
+**Vacuity.** Aristotle gave one infinite run that meets all assumptions: 12 threads in 3 blocks, with loads and stores, ending with `done`.
