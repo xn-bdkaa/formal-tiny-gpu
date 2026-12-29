@@ -4,9 +4,16 @@ Formal verification of [tiny-gpu](https://github.com/adam-maj/tiny-gpu), a minim
 
 Tests check some inputs. A proof checks all of them. This project uses proofs to find bugs in a real design, fix them, and show that the fixes work. It is also meant for learning, so it records the reasoning, the mistakes and the limits, not only the results.
 
-**This is work in progress.** Only part of the GPU has been verified so far.
-
 ## Results so far
+
+**The main result:** the whole GPU computes exactly what its instruction set (ISA) says. For every program, every initial data memory and every number of threads from 0 to 255, the GPU finishes, and data memory then holds the right values. Aristotle proved this as [one single statement](docs/verification/aristotle-log.md#run-8-the-whole-gpu-against-the-isa). It assumes that:
+
+- the program ends
+- all threads of a block take the same branches, as the original README requires
+- different threads do not use the same address if one of them writes to it
+- memory answers every request, no matter how slowly
+
+The parts were also proved one by one:
 
 | Part | What is proved | Tool |
 |---|---|---|
@@ -31,12 +38,9 @@ Tests check some inputs. A proof checks all of them. This project uses proofs to
 
 One more change is a new requirement, not a bug: **division by zero** returned an undefined value and now returns 255.
 
-**Not proved yet:**
+**Not proved yet:** properties of the LSU on its own. Its behaviour inside the core and the GPU is covered.
 
-- The LSU on its own. Its behaviour inside the core is covered by the core proof.
-- The whole GPU against the ISA as one single statement. The parts are proved, but the argument that joins them is only on paper. The [plan](docs/verification/PLAN.md) explains it.
-
-All results hold for the default setup (2 cores, 4 threads per block, 4 data channels) and under the assumptions in the plan. For example, all threads in a block must take the same branches.
+All results hold for the default setup (2 cores, 4 threads per block, 4 data channels) and rest on the correctness of the tools. They say nothing about timing, power or the physical chip.
 
 **Read more:**
 
@@ -53,7 +57,7 @@ Much of this work was done with AI tools.
 - Chose the project, its goals and the overall direction
 - Made the 13 design decisions where the original README is silent, such as unsigned `CMP` and 255 for division by zero. The options were prepared by LLM agent
 - Decided to use the suspected `CMP` bug as a blind test of Aristotle
-- Approved the first code changes and Aristotle runs, then asked the LLM agent to continue alone overnight. The dispatcher, memory, core and whole-GPU work was done in that time
+- Approved the first code changes and Aristotle runs. The dispatcher, memory, core and whole-GPU work was done in that time, including three bug fixes
 - Worked out by hand that fixing only half of the `CMP` bug would break `matmul`, which a simulation then confirmed
 - Drafted the idea behind the scheduler's "never get stuck in `WAIT`" property, which LLM agent then made precise
 
@@ -69,6 +73,7 @@ Much of this work was done with AI tools.
 
 - Turned the English properties into formal statements in Lean, and proved or disproved them
 - Found both `CMP` errors without being told that we suspected them
+- Proved the main result, that the whole GPU computes what the ISA says
 
 **Next:** I am working through the LSU, with the aim of writing its properties myself. This section will be updated as the work goes on.
 

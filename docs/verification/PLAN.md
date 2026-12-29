@@ -7,7 +7,7 @@ The project has two goals:
 1. **Verify a real design**, including finding and fixing its bugs.
 2. **Teach the method.** A reader who knows some Verilog but no formal verification should be able to follow each step.
 
-**Status:** everything is done except the LSU on its own (LSU-1, LSU-2) and SYS-1 as one single statement. Bugs B1 to B6 are fixed (see section 7). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
+**Status:** everything is done except the LSU on its own (LSU-1, LSU-2). Bugs B1 to B6 are fixed (see section 7). The "Expect" columns are predictions from reading the code, unless a row says otherwise.
 
 ## 1. Background: testing and proving
 
@@ -87,24 +87,23 @@ The main goal is that **the GPU does what the ISA says**. We state this with a *
 
 | ID | Property | Kind | Assumes | Source | Expect |
 |---|---|---|---|---|---|
-| SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | Not proved as one statement. The parts are proved, see below |
-| SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | Failed on the original code: B2, B3, B4. **Proved** after the fixes (run 7) |
-| SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | Failed on the original code: B4. **Proved** with SymbiYosys after the fix (DSP-4 and the memory path) |
+| SYS-1 | When `done` rises, data memory equals the reference model's result | Safety | A1-A4, A6, A8 | ISA, Execution | **Proved** as one statement, after the fixes (run 8). The original code could not meet it, because of B1, B2 and B4 |
+| SYS-2 | Every launched kernel eventually raises `done` | Liveness | A1-A7 | Dispatcher | **Proved** after the fixes (run 7). The original code hung with 1, 2, 3, 5, 6 or 7 threads: B2 |
+| SYS-3 | `done` never rises before every block has finished and every write is complete | Safety | A1-A4 | Dispatcher | **Proved** with SymbiYosys after the fixes (DSP-4 and the memory path). Not run on the original code |
 | SYS-4 | Every data memory write comes from an `STR` run by an active thread | Safety | A1-A4 | ISA | Failed on the original code: B4. **Proved** with SymbiYosys after the fix, before and after `start` |
 | SYS-5 | SYS-4 holds on the original code if reset lasts at least 3 edges. This pins the cause of B4 on reset length | Safety | A1-A4, longer reset | | Holds in a bounded check of 12 clock edges with SymbiYosys. With 1 or 2 edges it fails |
 | SYS-6 | `done` can go high after a kernel that loads, branches and stores | Cover | A1-A8 | | Reached: the `matmul` simulation loads, branches, stores and finishes |
 
-### How close are we to SYS-1?
+### How SYS-1 was proved
 
-SYS-1 says that the whole GPU does what the ISA says. We have proved the parts, and the argument that joins them is on paper only:
+SYS-1 says that the whole GPU does what the ISA says. Aristotle proved it as one single statement in run 8 (see [aristotle-log.md](aristotle-log.md)). It compares the real GPU with a small ISA model that runs every thread alone, one instruction at a time.
+
+The parts were also proved one by one, mostly with a different tool, SymbiYosys. That gives a second, independent argument:
 
 1. Every block runs exactly once, with the right threads (DSP-1 to DSP-4).
-2. Each core executes its block exactly like the ISA model, if memory answers correctly (CORE-1 to CORE-4).
+2. Each core executes its block exactly like an ISA model, if memory answers correctly (CORE-1 to CORE-4).
 3. Memory answers correctly: each request is carried out exactly once, at the right address, and the answer returns to the thread that asked (MEM-1 to MEM-5).
 4. When `done` rises, nothing is still open (SYS-3).
-5. If threads do not race (A8), the order in which different threads reach memory does not change the result. **This step is not checked by any tool.**
-
-So SYS-1 follows if step 5 and the joining argument are right. A single machine-checked proof of SYS-1 would need a model of the whole GPU and of race freedom.
 
 ### Example kernels
 

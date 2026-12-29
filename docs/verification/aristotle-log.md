@@ -566,7 +566,7 @@ Keep each item as a separate, clearly named property. For each refuted one, give
 - **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
 - **Code:** the whole design, as in runs 6 and 7
 - **Plan items:** SYS-1
-- **Status:** running
+- **Status:** complete. S1, S2 and S3 proved
 
 **Purpose.** Prove the main goal of the project as one single statement: when a kernel is done, data memory holds exactly what the ISA says. So far, the parts are proved and the argument that joins them is on paper only.
 
@@ -618,4 +618,29 @@ Say if any property holds only vacuously. A concrete kernel that meets K1 to K3 
 
 ### Result
 
-Pending.
+**The whole GPU computes what the ISA says: proved.** This was the main goal of the project.
+
+| Property | Result |
+|---|---|
+| S1. Whenever `done` is 1, data memory holds exactly the expected result, at all 256 addresses | Proved |
+| S2. `done` eventually becomes 1 and stays 1 | Proved |
+| S3. Both together | Proved |
+
+This holds for every program, every initial data memory and every thread count from 0 to 255, if:
+
+- the program ends, the threads of a block take the same branches, and different threads do not race for the same address (K1 to K3)
+- memory answers every request, with any delay and in any order
+- the host follows the launch rules: one reset, then the thread count, then `start`, which stays high
+
+The smaller steps T1 to T3 were not needed.
+
+**What we checked ourselves:**
+
+- We read the formal statement: the ISA model, the assumptions, the memory model and S1 to S3. The model matches the ISA table and our decisions D1 to D9.
+- All 12 source files in the run are identical to the ones in this repository.
+
+**Vacuity.** Aristotle gave a concrete kernel that meets all assumptions: 5 threads, so one block is only partly filled, with a load, a taken branch and a store.
+
+**Simulation by Aristotle.** Besides the proof, it ran 480,000 random kernels without finding a mismatch. All 10 deliberately broken copies of the design were caught.
+
+**What this result rests on:** Aristotle's translation of the Verilog into its formal model, and Lean itself. It covers the default setup only (2 cores, 4 threads per block, 4 data channels). It says nothing about timing, power or the physical chip.
