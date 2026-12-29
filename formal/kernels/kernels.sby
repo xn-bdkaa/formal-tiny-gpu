@@ -1,7 +1,11 @@
 # Run with: make formal_kernels
+#
+# Only matadd runs by default (about 1.5 minutes). The matmul task did not finish
+# within 2 hours: it got to step 383 of 522 without finding an error. It is not
+# needed, because formal/kernels_isa proves matmul in another way.
 
 [tasks]
-matadd
+matadd default
 matmul
 
 [options]

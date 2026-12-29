@@ -1,7 +1,8 @@
 `default_nettype none
 
-// KRN-1 and KRN-2: the example kernels are correct for ALL input matrices,
-// checked with SymbiYosys on the whole GPU.
+// KRN-1: matadd is correct for ALL input matrices, checked with SymbiYosys on the
+// whole GPU. The same file also states KRN-2 (matmul), but that proof is too slow
+// here. See formal/kernels_isa for the proof of both kernels.
 //
 // The setup is the one of the tests: the same programs, the same number of
 // threads, and memory that answers one clock edge after a request. The only
