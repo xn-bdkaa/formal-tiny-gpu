@@ -559,3 +559,63 @@ Keep each item as a separate, clearly named property. For each refuted one, give
 **Readings chosen by Aristotle.** As in run 6, it chose the stricter reading where the prompt left room, and listed each choice in the project.
 
 **Vacuity.** Aristotle gave one infinite run that meets all assumptions: 12 threads in 3 blocks, with loads and stores, ending with `done`.
+
+## Run 8: the whole GPU against the ISA
+
+- **Started:** 2026-12-29, in the same project as runs 1 to 7
+- **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
+- **Code:** the whole design, as in runs 6 and 7
+- **Plan items:** SYS-1
+- **Status:** running
+
+**Purpose.** Prove the main goal of the project as one single statement: when a kernel is done, data memory holds exactly what the ISA says. So far, the parts are proved and the argument that joins them is on paper only.
+
+**Predictions, made before the run:** no property is refuted. We do not know whether the full statement (S1, S3) can be proved within one run, so the prompt names three smaller steps to fall back on.
+
+### Prompt
+
+```text
+This run is about one property, the main goal of the project: the whole GPU computes what the ISA says. src/*.sv is unchanged since the last run. Do not modify it and do not create fixed copies.
+
+The project owner is away, so please do not wait for answers. If something can be read in two ways, choose the reading that makes the property stronger, write down which one you chose, and go on.
+
+Design: src/gpu.sv with all its submodules and default parameters, as its own top. Reuse your earlier results and lemmas where you can.
+
+REFERENCE MODEL. Write it from the ISA below, not from the Verilog.
+Program: a fixed function M from 8-bit addresses to 16-bit instructions. Opcode is bits [15:12], Rd [11:8], Rs [7:4], Rt [3:0], immediate [7:0], and the branch condition n, z, p is bits 11, 10, 9.
+A thread is identified by its block b and its index t in 0..3. It has registers R0 to R12, flags N, Z, P and a program counter, all 0 at the start. Reading R13 gives b, R14 gives 4 and R15 gives t. Writing to R13, R14 or R15 does nothing. All arithmetic is modulo 256.
+  0011 ADD: Rd = Rs + Rt.  0100 SUB: Rd = Rs - Rt.  0101 MUL: Rd = Rs * Rt.
+  0110 DIV: Rd = Rs / Rt unsigned, rounded down, and 255 if Rt = 0.
+  0010 CMP: N = Rs < Rt, Z = (Rs = Rt), P = Rs > Rt, unsigned.
+  0001 BRnzp: if (n and N) or (z and Z) or (p and P), the program counter becomes the immediate.
+  0111 LDR: Rd = mem[Rs].  1000 STR: mem[Rs] = Rt.  1001 CONST: Rd = immediate.
+  1111 RET: the thread ends.  0000 and 1010 to 1110: no effect.
+  Except after a taken branch and RET, the program counter increases by 1 modulo 256.
+A kernel with thread count n (0..255) has threads 0..n-1. Thread number i has b = i / 4 and t = i mod 4.
+Each reference thread runs ALONE, from start to RET, on its own private copy of the initial data memory D0. Its own stores are visible to its own later loads.
+
+ASSUMPTIONS ABOUT THE KERNEL, stated only on the reference model, never on the RTL:
+  K1 (ends): every reference thread reaches RET after finitely many instructions.
+  K2 (same path): any two threads of the same block have the same program counter after every number of instructions.
+  K3 (no races): no address that one thread stores to is loaded or stored by a different thread.
+
+EXPECTED RESULT D1: for each address, if some thread stores to it, the last value that thread stores there; otherwise the value in D0. K3 makes this well defined.
+
+ENVIRONMENT. One fair clock. reset is high at one rising edge r and low at every later step; registers may hold any value before r. start is low from r until some step s0 > r and high from s0 on. device_control_write_enable is 0 from s0 on, and at s0 the stored thread count is n. Program memory: whenever valid is 1, eventually ready is 1 at a rising edge, and the data at every such edge is M(address). Data memory is a real memory with 4 ports: an array of 256 bytes that equals D0 at r. At a rising edge with data_mem_write_valid[i] = 1 and data_mem_write_ready[i] = 1, port i writes its data at its address. At a rising edge with data_mem_read_valid[i] = 1 and data_mem_read_ready[i] = 1, data_mem_read_data[i] is the content just before that edge. If two ports write the same address at one edge, either value may win. Every valid is eventually answered; the memory may be arbitrarily slow and may answer in any order.
+
+PROPERTIES
+S1 (correct result): for every M, D0 and n that satisfy K1, K2 and K3: at every step where done = 1 after s0, the data memory equals D1.
+S2 (finishes): under the same assumptions, done eventually becomes 1 and stays 1.
+S3 (total correctness): S1 and S2 together: from some step on, done is 1 and the data memory equals D1, forever.
+
+If S1 turns out to be too large, please prove these stepping stones as separate properties, in this order, and leave the rest unresolved rather than weakening S1:
+T1 (one instruction): between two consecutive entries of a core into FETCH, the registers, flags and program counter of every active thread change exactly as one step of the reference model, where LDR gets the value that data memory answered.
+T2 (one block): from the start of a block to its RET, each active thread executes exactly the instruction sequence of its reference thread, under K1 to K3.
+T3 (memory order): under K3, the answer to every LDR in the GPU equals what the reference thread loads at the same point.
+
+Say if any property holds only vacuously. A concrete kernel that meets K1 to K3 with at least 5 threads, a load, a store and a taken branch would be a good witness.
+```
+
+### Result
+
+Pending.
