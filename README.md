@@ -22,8 +22,8 @@ The parts were also proved one by one:
 | Decoder | Correct control signals for all 65,536 possible instructions | Aristotle |
 | Registers, fetcher, device control register | Reads, writes and instruction fetches are correct. Every fetch finishes if memory answers | Aristotle |
 | Scheduler | Stages run in order. The core never leaves `WAIT` too early and never gets stuck there. It goes to the next address of the active threads | SymbiYosys |
-| Dispatcher | Every block runs exactly once, with the right number of threads. `done` rises only when all blocks have finished | SymbiYosys |
-| Memory controllers | Every request is carried out exactly once, and the answer goes to the thread that asked | SymbiYosys |
+| Dispatcher | Every block runs exactly once, with the right number of threads. `done` rises only when all blocks have finished | SymbiYosys, Aristotle |
+| Memory controllers | Every request is carried out exactly once, and the answer goes to the thread that asked | SymbiYosys, Aristotle |
 | Core | Every thread behaves exactly like a small reference model of the ISA, for any program | SymbiYosys |
 | Whole GPU | Memory answers never get mixed up. When `done` rises, all writes are finished. Every kernel whose program ends does finish, if memory answers | SymbiYosys, Aristotle |
 | Example kernels | `matadd` and `matmul` give the right result for all possible matrices | SymbiYosys |

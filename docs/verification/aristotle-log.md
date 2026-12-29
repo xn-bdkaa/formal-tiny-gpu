@@ -651,7 +651,7 @@ The smaller steps T1 to T3 were not needed.
 - **Project:** <https://aristotle.harmonic.fun/projects/3569bd11-302e-508e-923e-d973b171f58c>
 - **Code:** the whole design, as in runs 6 to 8
 - **Plan items:** DSP-1 to DSP-4, MEM-1 to MEM-3, MEM-5
-- **Status:** running
+- **Status:** complete. 17 properties proved, 4 refuted. The 4 are proved too once a hidden assumption is stated
 
 **Purpose.** SymbiYosys already proved these properties. Here Aristotle checks the same ones, so that we can compare two independent tools. The assumptions are the same as in `formal/dispatch` and `formal/controller`.
 
@@ -698,4 +698,41 @@ Keep each item, and each configuration, as a separate, clearly named property. F
 
 ### Result
 
-Pending.
+**The prediction was wrong for 4 of the 17 properties, and the reason is the most useful part of this run.**
+
+| Properties | SymbiYosys | Aristotle |
+|---|---|---|
+| Dispatcher A1 to A8 | Proved | Proved |
+| Controller B1, B2 and B5 | Proved | Proved |
+| Controller B3 (right data) and B4 (exactly once), in both configurations | Proved | **Refuted** |
+| B3 and B4, if consumer signals change only at clock edges | Same as above | Proved |
+
+**Counterexample.** A consumer gets its answer, lowers its request between two clock edges, and raises a new one with another address before the next edge. The controller looks only at clock edges, so it never sees the change. It still offers the old answer, and the new request accepts it.
+
+**Why the tools disagree.** Neither is wrong. SymbiYosys, as we set it up, looks at all signals only at clock edges, so nothing can happen in between. Aristotle models the time between edges too, and our prompt told it to choose the stricter reading. We had used an assumption without noticing or writing it down.
+
+**Can this happen in the GPU?** No. All these signals come from registers, which change only at a clock edge. The proof of the whole GPU (run 8) uses the real signals, so it is not affected.
+
+**Follow-up.** While the run was still going, we sent this message:
+
+```text
+Thank you, the four refutations of B3 and B4 are clear: a consumer lowers its valid and raises it again between two rising edges, so the controller never samples the drop. Please keep those four results on record as they are.
+
+In the real design every consumer signal comes from a register clocked by the same clk, so it can change only right after a rising edge. Our other tool also samples signals only at rising edges. Please add four more properties before you finish: B3 and B4, each for the data and the program configuration, with the same statements and one more assumption: after a reset, the consumer inputs (consumer_read_valid, consumer_read_address, consumer_write_valid, consumer_write_address, consumer_write_data) change only at rising edges of clk, meaning that if a value differs between step t and t + 1, there is a rising edge at t. Name them clearly, for example with the suffix _synchronous. In the program configuration this assumption is only needed for the read inputs; leave the write inputs free.
+
+If any of them is refuted too, give the counterexample as usual.
+```
+
+**Trivial results.** Aristotle points out that B1 says nothing in the program configuration, because there is only one channel. The parts of B2 and B4 about writes are also empty there, because that controller never writes.
+
+### Comparing the two tools
+
+| | SymbiYosys | Aristotle |
+|---|---|---|
+| Time | Under a second for the dispatcher, about 30 seconds for the controllers | About 50 minutes for both together, including the follow-up |
+| Help needed | We had to find helper facts by hand. Without them, the dispatcher proof did not finish within 10 minutes | None |
+| Time between clock edges | Not modelled | Modelled |
+| Result | Pass, or a waveform | A Lean proof, or a disproof with a simulation |
+| Repeating it | Anyone can run it locally | Needs a new run |
+
+**Lesson:** "proved" always means "proved under the assumptions", and some of them are built into the tool. A second tool with a different model of time is a good way to find them.

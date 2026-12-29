@@ -76,6 +76,7 @@ Each property will list the assumptions it uses. Fewer assumptions make a strong
 | A6 | All active threads in a block compute the same next PC |
 | A7 | The program reaches `RET` when run on the reference model (liveness only) |
 | A8 | Threads do not race: if one writes an address, no other thread touches it, unless D10 fixes the order |
+| A9 | Signals between modules change only at clock edges. The SymbiYosys proofs always assume this, because the tool looks at signals only at clock edges. In the GPU it is true, because these signals come from registers. Found in run 9 |
 
 **Configuration.** Aristotle's results hold for fixed parameter values. We use the defaults: 2 cores, 4 threads per block, 4 data channels, 1 program channel. Other configurations need separate runs.
 
@@ -137,21 +138,21 @@ The predictions below assume every register starts in its reset state. B4 is abo
 
 | ID | Property | Kind | Expect |
 |---|---|---|---|
-| DSP-1 | Block IDs 0 to `ceil(thread_count / 4) - 1` are each issued exactly once, and no others | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
-| DSP-2 | Every block gets 4 threads, except the last, which gets the remainder. The total is `thread_count` | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
-| DSP-3 | A core gets a new block only after finishing its last one and being reset | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
-| DSP-4 | `done` rises only when all issued blocks have finished, and then stays high | Safety | **Proved** with SymbiYosys, for 2 cores and any thread count from 0 to 255 |
+| DSP-1 | Block IDs 0 to `ceil(thread_count / 4) - 1` are each issued exactly once, and no others | Safety | **Proved** with SymbiYosys, and by Aristotle (run 9) |
+| DSP-2 | Every block gets 4 threads, except the last, which gets the remainder. The total is `thread_count` | Safety | **Proved** with SymbiYosys, and by Aristotle (run 9) |
+| DSP-3 | A core gets a new block only after finishing its last one and being reset | Safety | **Proved** with SymbiYosys, and by Aristotle (run 9) |
+| DSP-4 | `done` rises only when all issued blocks have finished, and then stays high | Safety | **Proved** with SymbiYosys, and by Aristotle (run 9) |
 | DSP-5 | If every core eventually finishes its block, `done` eventually rises | Liveness | **Proved** (run 6) |
 
 ### 5.2 Memory path (`controller.sv` and the registers in `gpu.sv`)
 
 | ID | Property | Kind | Expect |
 |---|---|---|---|
-| MEM-1 | Two channels never serve the same consumer at once | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
-| MEM-2 | Each answer goes to the consumer that asked, with the data for its address | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
-| MEM-3 | Each request causes exactly one memory transaction: none lost, none repeated | Safety | **Proved** with SymbiYosys for both controllers in the GPU, if each consumer keeps its request unchanged until it is answered |
+| MEM-1 | Two channels never serve the same consumer at once | Safety | **Proved** with SymbiYosys, and by Aristotle (run 9), if each consumer keeps its request unchanged until it is answered |
+| MEM-2 | Each answer goes to the consumer that asked, with the data for its address | Safety | **Proved** with SymbiYosys, and by Aristotle (run 9), if each consumer keeps its request unchanged until it is answered (and A9) |
+| MEM-3 | Each request causes exactly one memory transaction: none lost, none repeated | Safety | **Proved** with SymbiYosys, and by Aristotle (run 9), if each consumer keeps its request unchanged until it is answered (and A9) |
 | MEM-4 | An LSU or fetcher never mistakes an old `ready` for the answer to a new request | Safety | **Proved** with SymbiYosys on the whole GPU, for both the data and the program memory path |
-| MEM-5 | The program memory controller never starts a write | Safety | Failed on the original code: B3. **Proved** with SymbiYosys after the fix |
+| MEM-5 | The program memory controller never starts a write | Safety | Failed on the original code: B3. **Proved** with SymbiYosys, and by Aristotle (run 9) after the fix |
 | MEM-6 | Every request is eventually served, for any well-behaved consumers | Liveness | **Refuted** (run 6), as expected: low-numbered consumers have priority and can starve the rest |
 | MEM-7 | Every request is eventually served inside the real GPU, where threads wait for each other | Liveness | **Proved** (run 7) |
 
